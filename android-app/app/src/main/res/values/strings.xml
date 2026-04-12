@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Yazıyor Bildirimi</string>
+    <string name="accessibility_description">Bu servis WhatsApp'ta birinin size mesaj yazdığını tespit edip bildirim göndermek için ekran içeriğini okur. Sadece "yazıyor..." gibi anahtar kelimeleri tespit eder, mesajlarınızı okumaz.</string>
+</resources>

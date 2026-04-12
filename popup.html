@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Yazıyor Bildirimi</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      width: 370px;
+      min-height: 480px;
+      background: #0a0f1a;
+      color: #e2e8f0;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #075e54 0%, #128c7e 50%, #25d366 100%);
+      padding: 24px 20px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .header::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, transparent 60%);
+      animation: shimmer 6s ease-in-out infinite;
+    }
+
+    @keyframes shimmer {
+      0%, 100% { transform: translate(-20%, -20%); }
+      50% { transform: translate(20%, 20%); }
+    }
+
+    .header-content {
+      position: relative;
+      z-index: 1;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .header h1 .emoji {
+      font-size: 22px;
+      animation: wave 2s ease-in-out infinite;
+    }
+
+    @keyframes wave {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(15deg); }
+      75% { transform: rotate(-5deg); }
+    }
+
+    .header p {
+      font-size: 12px;
+      color: rgba(255,255,255,0.8);
+      font-weight: 500;
+    }
+
+    /* Status Badge */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .status-badge.active {
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      backdrop-filter: blur(10px);
+    }
+
+    .status-badge.inactive {
+      background: rgba(239,68,68,0.3);
+      color: #fecaca;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    .status-dot.on {
+      background: #86efac;
+      box-shadow: 0 0 8px rgba(134,239,172,0.6);
+    }
+
+    .status-dot.off {
+      background: #ef4444;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.85); }
+    }
+
+    /* Content */
+    .content {
+      padding: 16px 20px;
+    }
+
+    /* Settings Section */
+    .section {
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: #64748b;
+      margin-bottom: 10px;
+    }
+
+    /* Toggle Switch */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: #111827;
+      border-radius: 12px;
+      margin-bottom: 8px;
+      border: 1px solid #1e293b;
+      transition: all 0.2s ease;
+    }
+
+    .setting-row:hover {
+      border-color: #25d366;
+      background: #131c2e;
+    }
+
+    .setting-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .setting-icon {
+      font-size: 18px;
+    }
+
+    .setting-text {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .setting-desc {
+      font-size: 10px;
+      color: #64748b;
+      margin-top: 2px;
+    }
+
+    /* Toggle */
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      cursor: pointer;
+    }
+
+    .toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      background: #374151;
+      border-radius: 12px;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+
+    .toggle input:checked + .toggle-slider {
+      background: #25d366;
+      box-shadow: 0 0 12px rgba(37,211,102,0.3);
+    }
+
+    .toggle input:checked + .toggle-slider::before {
+      transform: translateX(20px);
+    }
+
+    /* Cooldown Input */
+    .cooldown-input {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cooldown-input input {
+      width: 50px;
+      padding: 4px 8px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .cooldown-input input:focus {
+      border-color: #25d366;
+    }
+
+    .cooldown-input span {
+      font-size: 12px;
+      color: #64748b;
+    }
+
+    /* History Section */
+    .history-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .clear-btn {
+      font-size: 10px;
+      color: #ef4444;
+      cursor: pointer;
+      background: none;
+      border: none;
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: all 0.2s;
+    }
+
+    .clear-btn:hover {
+      background: rgba(239,68,68,0.1);
+    }
+
+    .history-list {
+      max-height: 180px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: #1e293b transparent;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #111827;
+      border-radius: 10px;
+      margin-bottom: 6px;
+      border: 1px solid #1e293b;
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .history-contact {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+
+    .history-time {
+      font-size: 10px;
+      color: #64748b;
+      font-weight: 500;
+    }
+
+    .empty-history {
+      text-align: center;
+      padding: 24px;
+      color: #475569;
+      font-size: 12px;
+    }
+
+    .empty-history .emoji {
+      font-size: 28px;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    /* Footer */
+    .footer {
+      padding: 12px 20px;
+      text-align: center;
+      border-top: 1px solid #1e293b;
+    }
+
+    .footer p {
+      font-size: 10px;
+      color: #475569;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-content">
+      <h1>
+        <span class="emoji">✍️</span>
+        Yazıyor Bildirimi
+      </h1>
+      <p>WhatsApp'ta biri yazarken anında bildirim al</p>
+      <div class="status-badge active" id="statusBadge">
+        <span class="status-dot on" id="statusDot"></span>
+        <span id="statusText">Aktif - İzleniyor</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- Ayarlar -->
+    <div class="section">
+      <div class="section-title">⚙️ Ayarlar</div>
+
+      <div class="setting-row">
+        <div class="setting-label">
+          <span class="setting-icon">🔔</span>
+          <div>
+            <div class="setting-text">Bildirimler</div>
+            <div class="setting-desc">Masaüstü bildirimlerini aç/kapat</div>
+          </div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="enableToggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label">
+          <span class="setting-icon">🔊</span>
+          <div>
+            <div class="setting-text">Bildirim Sesi</div>
+            <div class="setting-desc">Bildirimde ses çal</div>
+          </div>
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="soundToggle" checked>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-label">
+          <span class="setting-icon">⏱️</span>
+          <div>
+            <div class="setting-text">Bekleme Süresi</div>
+            <div class="setting-desc">Aynı kişi için tekrar bildirim</div>
+          </div>
+        </div>
+        <div class="cooldown-input">
+          <input type="number" id="cooldownInput" value="5" min="1" max="60">
+          <span>saniye</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Geçmiş -->
+    <div class="section">
+      <div class="section-title history-title">
+        <span>📋 Son Bildirimler</span>
+        <button class="clear-btn" id="clearHistory">Temizle</button>
+      </div>
+      <div class="history-list" id="historyList">
+        <div class="empty-history">
+          <span class="emoji">💤</span>
+          Henüz bildirim yok
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <p>WhatsApp Web açıkken çalışır • v1.0</p>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
