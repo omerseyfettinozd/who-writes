@@ -118,7 +118,7 @@ func ensureSQLite3Driver() {
 
 func buildSQLiteDSN(dbPath string) string {
 	return fmt.Sprintf(
-		"file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)",
+		"file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=temp_store(2)",
 		filepath.ToSlash(dbPath),
 	)
 }

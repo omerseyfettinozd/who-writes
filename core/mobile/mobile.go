@@ -11,6 +11,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -226,6 +229,14 @@ func (b *bridge) startLockedTransition(
 
 	if strings.TrimSpace(dataDir) == "" {
 		return fmt.Errorf("wwmobile: dataDir is required")
+	}
+
+	// Android has no writable /tmp; give SQLite (and anything else using
+	// os.TempDir) a private temp directory inside the app's data dir.
+	if runtime.GOOS == "android" {
+		if tmp := filepath.Join(dataDir, "tmp"); os.MkdirAll(tmp, 0o700) == nil {
+			_ = os.Setenv("TMPDIR", tmp)
+		}
 	}
 
 	runCtx, cancel := context.WithCancel(context.Background())

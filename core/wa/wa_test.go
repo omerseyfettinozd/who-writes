@@ -486,7 +486,7 @@ func TestMaskPhone(t *testing.T) {
 
 func TestBuildSQLiteDSN(t *testing.T) {
 	got := buildSQLiteDSN("/tmp/who-writes/whatsmeow.db")
-	want := "file:/tmp/who-writes/whatsmeow.db?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	want := "file:/tmp/who-writes/whatsmeow.db?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=temp_store(2)"
 	if got != want {
 		t.Fatalf("buildSQLiteDSN = %q, want %q", got, want)
 	}

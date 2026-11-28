@@ -42,7 +42,7 @@ func TestOpenMigrationsAndDSN(t *testing.T) {
 	RegisterDriver() // idempotent
 
 	dsn := DSN("/tmp/app.db")
-	wantDSN := "file:/tmp/app.db?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	wantDSN := "file:/tmp/app.db?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=temp_store(2)"
 	if dsn != wantDSN {
 		t.Fatalf("DSN = %q, want %q", dsn, wantDSN)
 	}

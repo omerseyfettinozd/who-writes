@@ -38,7 +38,7 @@ func RegisterDriver() {
 // DSN builds the SQLite connection string with foreign keys, WAL journal mode,
 // and a 5 second busy timeout.
 func DSN(path string) string {
-	return "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	return "file:" + filepath.ToSlash(path) + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=temp_store(2)"
 }
 
 // Store wraps the application SQLite database.

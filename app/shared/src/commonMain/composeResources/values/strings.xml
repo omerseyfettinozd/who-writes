@@ -243,7 +243,7 @@
     <string name="onboarding_code_hint">905xxxxxxxxx</string>
     <string name="onboarding_code_label">Ülke kodu ile telefon numaran</string>
     <string name="onboarding_code_get">Kod al</string>
-    <string name="onboarding_code_steps">WhatsApp bildirimi açılacak → Telefon numarasıyla bağlan → kodu gir</string>
+    <string name="onboarding_code_steps">WhatsApp → ⋮ → Bağlı cihazlar → Cihaz bağla → altta "Bunun yerine telefon numarasıyla bağlan" → kodu gir. Kod birkaç dakika geçerli; süresi dolarsa yeniden "Kod al".</string>
     <string name="onboarding_code_invalid_phone">Lütfen ülke kodu ile geçerli bir numara gir (örn. 905xxxxxxxxx).</string>
     <string name="onboarding_success_title">Bağlandı!</string>
     <string name="onboarding_success_subtitle">Kişilerin yükleniyor…</string>

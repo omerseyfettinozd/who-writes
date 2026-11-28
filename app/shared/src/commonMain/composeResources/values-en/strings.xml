@@ -243,7 +243,7 @@
     <string name="onboarding_code_hint">905xxxxxxxxx</string>
     <string name="onboarding_code_label">Phone number with country code</string>
     <string name="onboarding_code_get">Get code</string>
-    <string name="onboarding_code_steps">A WhatsApp notification will appear → Link with phone number → enter the code</string>
+    <string name="onboarding_code_steps">WhatsApp → ⋮ → Linked devices → Link a device → "Link with phone number instead" at the bottom → enter the code. The code is valid for a few minutes; tap "Get code" again if it expires.</string>
     <string name="onboarding_code_invalid_phone">Please enter a valid number with country code (e.g. 905xxxxxxxxx).</string>
     <string name="onboarding_success_title">Connected!</string>
     <string name="onboarding_success_subtitle">Loading your contacts…</string>
