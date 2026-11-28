@@ -410,4 +410,169 @@ class RuleEditorTest {
         assertEquals(ModeSource.OWN_RULE, ownParticipant.source)
         assertTrue(ownParticipant.hasOwnRule)
     }
+
+    @Test
+    fun mutePreservesPriorRuleWithVipAndUnmuteRestoresAcrossRestarts() = runTest {
+        val fake = FakeCoreClient()
+        val prefs = mutableMapOf<String, String>()
+        val storedRules = linkedMapOf(
+            "r1" to Rule(id = "r1", groupId = "", contactId = contactId, mode = RuleMode.GHOST, vip = true),
+        )
+        fake.onCall("rules.list") {
+            json.encodeToJsonElement(ListResult.serializer(Rule.serializer()), ListResult(items = storedRules.values.toList()))
+        }
+        fake.onCall("settings.get") {
+            json.encodeToJsonElement(Settings.serializer(), Settings(defaultDmMode = RuleMode.ALL))
+        }
+        fake.onCall("rules.set") { params ->
+            val obj = params as JsonObject
+            val rule = Rule(
+                id = obj["id"]?.jsonPrimitive?.content ?: "r1",
+                groupId = obj["groupId"]!!.jsonPrimitive.content,
+                contactId = obj["contactId"]!!.jsonPrimitive.content,
+                mode = obj["mode"]!!.jsonPrimitive.content,
+                vip = obj["vip"]?.jsonPrimitive?.content == "true",
+            )
+            storedRules[rule.id!!] = rule
+            json.encodeToJsonElement(Rule.serializer(), rule)
+        }
+
+        val api = CoreApi(fake)
+        val editor1 = RuleEditor(
+            api = api,
+            scope = backgroundScope,
+            getPreference = { prefs[it] },
+            setPreference = { k, v -> if (v == null) prefs.remove(k) else prefs[k] = v },
+        )
+        editor1.refresh()
+
+        editor1.mute(groupId = "", contactId = contactId)
+        assertEquals(RuleMode.LOG, editor1.state.value.rulesByKey[RuleKey("", contactId)]?.mode)
+        assertEquals(false, editor1.state.value.rulesByKey[RuleKey("", contactId)]?.vip)
+        assertTrue(prefs.containsKey(RuleEditor.PREF_MUTED_PREVIOUS))
+
+        // Simulate app restart with a fresh RuleEditor reading persisted preferences
+        val editor2 = RuleEditor(
+            api = api,
+            scope = backgroundScope,
+            getPreference = { prefs[it] },
+            setPreference = { k, v -> if (v == null) prefs.remove(k) else prefs[k] = v },
+        )
+        editor2.refresh()
+        assertTrue(editor2.unmute(groupId = "", contactId = contactId))
+
+        val restored = editor2.state.value.rulesByKey[RuleKey("", contactId)]
+        assertEquals(RuleMode.GHOST, restored?.mode)
+        assertEquals(true, restored?.vip)
+    }
+
+    @Test
+    fun muteWithoutPriorRuleDeletesRuleOnUnmuteEvenAfterRestart() = runTest {
+        val fake = FakeCoreClient()
+        val prefs = mutableMapOf<String, String>()
+        val storedRules = linkedMapOf<String, Rule>()
+        var deleteCount = 0
+        fake.onCall("rules.list") {
+            json.encodeToJsonElement(ListResult.serializer(Rule.serializer()), ListResult(items = storedRules.values.toList()))
+        }
+        fake.onCall("settings.get") {
+            json.encodeToJsonElement(Settings.serializer(), Settings(defaultDmMode = RuleMode.ALL))
+        }
+        fake.onCall("rules.set") { params ->
+            val obj = params as JsonObject
+            val rule = Rule(
+                id = "r_temp",
+                groupId = obj["groupId"]!!.jsonPrimitive.content,
+                contactId = obj["contactId"]!!.jsonPrimitive.content,
+                mode = obj["mode"]!!.jsonPrimitive.content,
+                vip = obj["vip"]?.jsonPrimitive?.content == "true",
+            )
+            storedRules[rule.id!!] = rule
+            json.encodeToJsonElement(Rule.serializer(), rule)
+        }
+        fake.onCall("rules.delete") { params ->
+            deleteCount++
+            val id = (params as JsonObject)["id"]!!.jsonPrimitive.content
+            storedRules.remove(id)
+            json.encodeToJsonElement(OkResult.serializer(), OkResult(ok = true))
+        }
+
+        val api = CoreApi(fake)
+        val editor1 = RuleEditor(
+            api = api,
+            scope = backgroundScope,
+            getPreference = { prefs[it] },
+            setPreference = { k, v -> if (v == null) prefs.remove(k) else prefs[k] = v },
+        )
+        editor1.refresh()
+        editor1.mute(groupId = "", contactId = contactId)
+        assertEquals(RuleMode.LOG, editor1.state.value.rulesByKey[RuleKey("", contactId)]?.mode)
+
+        // Fresh RuleEditor after restart must still know prior rule was null -> delete on unmute
+        val editor2 = RuleEditor(
+            api = api,
+            scope = backgroundScope,
+            getPreference = { prefs[it] },
+            setPreference = { k, v -> if (v == null) prefs.remove(k) else prefs[k] = v },
+        )
+        editor2.refresh()
+        assertTrue(editor2.unmute(groupId = "", contactId = contactId))
+        assertEquals(1, deleteCount)
+        assertFalse(editor2.state.value.rulesByKey.containsKey(RuleKey("", contactId)))
+        assertFalse(editor2.state.value.resolve(contactId = contactId, isGroupChat = false).hasOwnRule)
+    }
+
+    @Test
+    fun vipOffDeletesOrphanRuleWhenModeMatchesDefaultAndKeepsCustomModeRule() = runTest {
+        val fake = FakeCoreClient()
+        val storedRules = linkedMapOf<String, Rule>()
+        var deleteCalls = 0
+        fake.onCall("rules.list") {
+            json.encodeToJsonElement(ListResult.serializer(Rule.serializer()), ListResult(items = storedRules.values.toList()))
+        }
+        fake.onCall("settings.get") {
+            json.encodeToJsonElement(Settings.serializer(), Settings(defaultDmMode = RuleMode.GHOST))
+        }
+        fake.onCall("rules.set") { params ->
+            val obj = params as JsonObject
+            val rule = Rule(
+                id = obj["id"]?.jsonPrimitive?.content ?: "r_vip",
+                groupId = obj["groupId"]!!.jsonPrimitive.content,
+                contactId = obj["contactId"]!!.jsonPrimitive.content,
+                mode = obj["mode"]!!.jsonPrimitive.content,
+                vip = obj["vip"]?.jsonPrimitive?.content == "true",
+            )
+            storedRules[rule.id!!] = rule
+            json.encodeToJsonElement(Rule.serializer(), rule)
+        }
+        fake.onCall("rules.delete") { params ->
+            deleteCalls++
+            storedRules.remove((params as JsonObject)["id"]!!.jsonPrimitive.content)
+            json.encodeToJsonElement(OkResult.serializer(), OkResult(ok = true))
+        }
+
+        val editor = RuleEditor(api = CoreApi(fake), scope = backgroundScope)
+        editor.refresh()
+
+        // Enabling VIP creates rule with fallback default mode (GHOST)
+        editor.setVip(groupId = "", contactId = contactId, vip = true, isGroupChat = false)
+        val created = editor.state.value.rulesByKey[RuleKey("", contactId)]
+        assertEquals(RuleMode.GHOST, created?.mode)
+        assertEquals(true, created?.vip)
+
+        // Disabling VIP when mode == defaultDmMode deletes the rule cleanly
+        editor.setVip(groupId = "", contactId = contactId, vip = false, isGroupChat = false)
+        assertEquals(1, deleteCalls)
+        assertNull(editor.state.value.rulesByKey[RuleKey("", contactId)])
+        assertFalse(editor.state.value.resolve(contactId = contactId, isGroupChat = false).hasOwnRule)
+
+        // Disabling VIP when rule has a non-default custom mode keeps the rule with vip = false
+        editor.setMode(groupId = "", contactId = contactId, mode = RuleMode.ALL)
+        editor.setVip(groupId = "", contactId = contactId, vip = true, isGroupChat = false)
+        editor.setVip(groupId = "", contactId = contactId, vip = false, isGroupChat = false)
+        assertEquals(1, deleteCalls)
+        val kept = editor.state.value.rulesByKey[RuleKey("", contactId)]
+        assertEquals(RuleMode.ALL, kept?.mode)
+        assertEquals(false, kept?.vip)
+    }
 }

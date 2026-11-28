@@ -69,6 +69,7 @@
     <string name="feed_detail_contact_rule">Rule for contact</string>
     <string name="feed_detail_delete">Delete record</string>
     <string name="feed_detail_delete_title">Delete record</string>
+    <string name="feed_detail_delete_records_title">Delete records</string>
     <string name="feed_detail_delete_message">This typing session record will be permanently deleted.</string>
     <string name="feed_select_prompt_title">Select a session</string>
     <string name="feed_select_prompt_subtitle">Pick a typing session from the list to inspect its details.</string>
@@ -130,7 +131,7 @@
     <string name="rules_quiet_enable">Enable quiet hours</string>
     <string name="rules_quiet_start">Start</string>
     <string name="rules_quiet_end">End</string>
-    <string name="rules_quiet_vip_note">VIP contacts bypass quiet hours.</string>
+    <string name="rules_quiet_vip_note">VIP contacts also receive notifications during quiet hours.</string>
     <string name="rules_quiet_pick_time">Pick time</string>
     <string name="day_mon">Mo</string>
     <string name="day_tue">Tu</string>
@@ -183,15 +184,18 @@
     <string name="privacy_title">To avoid appearing online</string>
     <string name="privacy_desc">Linked devices listen to online presence; restricting privacy settings is recommended.</string>
     <string name="privacy_step_1">1. Open WhatsApp → Settings → Privacy.</string>
-    <string name="privacy_step_2">2. Last seen and online → Last seen: choose "Nobody".</string>
-    <string name="privacy_step_3">3. Online: set to "Same as last seen".</string>
+    <string name="privacy_step_2">2. Last seen and online → Last seen: choose “Nobody”.</string>
+    <string name="privacy_step_3">3. Online: set to “Same as last seen”.</string>
     <string name="privacy_open_whatsapp">Open WhatsApp</string>
 
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_notifications_desc">Manage sound and system notification channels.</string>
     <string name="settings_sound_switch">Notification sound</string>
+    <string name="settings_test_title">Test notification</string>
     <string name="settings_test_typing">Test: Typing</string>
     <string name="settings_test_ghost">Test: Abandoned</string>
+    <string name="settings_test_short_typing">Typing</string>
+    <string name="settings_test_short_ghost">Deleted</string>
     <string name="settings_test_sent">Test notification sent</string>
     <string name="settings_open_channels">Open notification channels</string>
 
@@ -214,9 +218,12 @@
     <string name="settings_retention_unlimited">Unlimited</string>
     <string name="settings_export_json">Export (JSON)</string>
     <string name="settings_export_csv">Export (CSV)</string>
+    <string name="settings_export_short_json">JSON</string>
+    <string name="settings_export_short_csv">CSV</string>
     <string name="settings_export_saved">Exported to: %1$s</string>
     <string name="settings_export_open_folder">Open folder</string>
     <string name="settings_export_ready">Export ready</string>
+    <string name="settings_export_error">Export failed: %1$s</string>
     <string name="settings_delete_all">Delete all history</string>
     <string name="settings_delete_all_title">Delete all history</string>
     <string name="settings_delete_all_message">All recorded typing history will be permanently deleted. This cannot be undone.</string>
@@ -247,7 +254,7 @@
     <string name="onboarding_code_hint">905xxxxxxxxx</string>
     <string name="onboarding_code_label">Phone number with country code</string>
     <string name="onboarding_code_get">Get code</string>
-    <string name="onboarding_code_steps">WhatsApp → ⋮ → Linked devices → Link a device → "Link with phone number instead" at the bottom → enter the code. The code is valid for a few minutes; tap "Get code" again if it expires.</string>
+    <string name="onboarding_code_steps">WhatsApp → ⋮ → Linked devices → Link a device → “Link with phone number instead” at the bottom → enter the code. The code is valid for a few minutes; tap “Get code” again if it expires.</string>
     <string name="onboarding_code_invalid_phone">Please enter a valid number with country code (e.g. 905xxxxxxxxx).</string>
     <string name="onboarding_success_title">Connected!</string>
     <string name="onboarding_success_subtitle">Loading your contacts…</string>
@@ -277,11 +284,12 @@
     <string name="mode_reset_default">Reset to default</string>
     <string name="chats_title">Chats</string>
     <string name="chats_summary">%1$d people · %2$d groups typed</string>
+    <string name="chats_all_summary">%1$d people · %2$d groups</string>
     <string name="chats_segment_people">People</string>
     <string name="chats_segment_groups">Groups</string>
     <string name="chats_active_only">Typers only</string>
     <string name="chats_empty_title">No chats found</string>
-    <string name="chats_empty_active_subtitle">Nobody has typed yet. Turn off 'Typers only' to see your whole address book.</string>
+    <string name="chats_empty_active_subtitle">Nobody has typed yet. Turn off “Typers only” to see your whole address book.</string>
     <string name="chats_empty_all_subtitle">No chat matches your search.</string>
     <string name="chats_select_prompt_title">Select a chat</string>
     <string name="chats_select_prompt_subtitle">Pick a person or group on the left for details and notification mode.</string>
@@ -298,6 +306,7 @@
     <string name="chat_menu_vip_on">Make VIP</string>
     <string name="chat_menu_vip_off">Remove VIP</string>
     <string name="detail_copy_number">Copy number</string>
+    <string name="detail_copy_name">Copy name</string>
     <string name="detail_copied">Copied</string>
     <string name="detail_open_whatsapp">Open in WhatsApp</string>
     <string name="detail_unsaved_cd">Not in your contacts</string>
@@ -315,6 +324,8 @@
     <string name="group_heatmap_title">Group hourly heatmap</string>
     <string name="group_busiest">Busiest: %1$s %2$s</string>
     <string name="group_members_count">Members (%1$d)</string>
+    <string name="group_members_count_excluding_you">Members (%1$d · excluding you)</string>
+    <string name="group_members_count_partial">Members (%1$d / %2$d)</string>
     <string name="group_members_empty">No member info yet.</string>
     <string name="group_history_title">Group history</string>
     <string name="group_member_mode_label">Notification mode in this group</string>
@@ -366,8 +377,8 @@
     <string name="chat_badge_ghost">%1$d deleted</string>
 
     <string name="detail_sessions_count">%1$d sessions</string>
-    <string name="detail_bubble_ghost_label">Typed but didn\'t send</string>
-    <string name="detail_bubble_ghost_audio_label">Recorded audio but didn\'t send</string>
+    <string name="detail_bubble_ghost_label">Typed but didn't send</string>
+    <string name="detail_bubble_ghost_audio_label">Recorded audio but didn't send</string>
     <string name="detail_privacy_footer">Message content is never read · stored on device</string>
 
     <string name="settings_health_ok_title">Listener healthy</string>
@@ -397,5 +408,6 @@
     <string name="settings_retention_keep_label">Keep records</string>
     <string name="settings_export_row">Export</string>
     <string name="settings_reconnect">Reconnect</string>
+    <string name="settings_reconnecting">Reconnecting…</string>
     <string name="settings_custom_retention_note">Current retention: %1$d days</string>
 </resources>

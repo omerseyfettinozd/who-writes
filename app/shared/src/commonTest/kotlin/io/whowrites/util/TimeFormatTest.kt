@@ -72,4 +72,22 @@ class TimeFormatTest {
             fileFolderUri("C:\\Users\\Test User\\AppData\\WhoWrites\\exports\\who-writes.csv"),
         )
     }
+
+    @Test
+    fun normalizesDisplayTextParsesPhoneDigitsAndFormatsDecimalSeconds() {
+        assertEquals(
+            "Ayşe - Tasarım-",
+            normalizeDisplayText("Ayşe\u00A0\u2011\u00A0Tasarım\u00AD"),
+        )
+        assertEquals("a-b", normalizeDisplayText("a\u2010b"))
+        assertEquals("c-d", normalizeDisplayText("c\u00ADd"))
+
+        assertEquals("905551234567", phoneDigitsFromJid("905551234567@s.whatsapp.net"))
+        assertNull(phoneDigitsFromJid("12345678901234@lid"))
+        assertNull(phoneDigitsFromJid("12345678901234@hosted.lid"))
+        assertNull(phoneDigitsFromJid("1203630001@g.us"))
+
+        assertEquals("1,5", formatDecimalSeconds(1_500L, isEnglish = false))
+        assertEquals("1.5", formatDecimalSeconds(1_500L, isEnglish = true))
+    }
 }

@@ -48,6 +48,8 @@ data class FeedUiState(
     val isLoadingMore: Boolean = false,
     val error: String? = null,
     val selectedSessionId: String? = null,
+    val showPauseSheet: Boolean = false,
+    val ruleTargetSession: Session? = null,
     val nowMs: Long = 0L,
 ) {
     val selectedSession: Session?
@@ -150,6 +152,28 @@ class FeedViewModel(
         _uiState.update { it.copy(selectedSessionId = sessionId) }
     }
 
+    fun setShowPauseSheet(show: Boolean) {
+        _uiState.update { it.copy(showPauseSheet = show) }
+    }
+
+    fun setRuleTargetSession(session: Session?) {
+        _uiState.update { it.copy(ruleTargetSession = session) }
+    }
+
+    fun dismissOverlays() {
+        _uiState.update {
+            if (it.selectedSessionId == null && !it.showPauseSheet && it.ruleTargetSession == null) {
+                it
+            } else {
+                it.copy(
+                    selectedSessionId = null,
+                    showPauseSheet = false,
+                    ruleTargetSession = null,
+                )
+            }
+        }
+    }
+
     fun refresh() {
         loadInitial()
         refreshOverview()
@@ -231,6 +255,22 @@ class FeedViewModel(
         if (session.isGroup) return
         vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
             rules.toggleVip(groupId = "", contactId = session.senderId, isGroupChat = false)
+        }
+    }
+
+    fun muteSession(session: Session) {
+        val groupId = if (session.isGroup) session.chatId else ""
+        val contactId = if (session.isGroup) "" else session.senderId
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.mute(groupId = groupId, contactId = contactId)
+        }
+    }
+
+    fun unmuteSession(session: Session) {
+        val groupId = if (session.isGroup) session.chatId else ""
+        val contactId = if (session.isGroup) "" else session.senderId
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.unmute(groupId = groupId, contactId = contactId)
         }
     }
 

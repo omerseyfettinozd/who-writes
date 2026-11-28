@@ -87,6 +87,7 @@ import io.whowrites.shared.resources.rules_timing_seconds
 import io.whowrites.shared.resources.rules_timing_seconds_dec
 import io.whowrites.shared.resources.settings_rules_desc
 import io.whowrites.shared.resources.settings_rules_title
+import io.whowrites.shared.resources.settings_sound_switch
 import io.whowrites.ui.components.ConfirmActionDialog
 import io.whowrites.ui.components.ModePill
 import io.whowrites.ui.components.SegmentedSelector
@@ -109,6 +110,7 @@ import io.whowrites.ui.theme.OnPrimaryContainerBrown
 import io.whowrites.ui.theme.OnPrimaryCream
 import io.whowrites.ui.theme.TarcinText
 import io.whowrites.util.formatDecimalSeconds
+import io.whowrites.util.normalizeDisplayText
 import io.whowrites.util.stripJidDomain
 import io.whowrites.viewmodel.RulesUiState
 import org.jetbrains.compose.resources.stringResource
@@ -153,6 +155,9 @@ private fun SectionDivider() {
 @Composable
 fun NotificationRulesCard(
     uiState: RulesUiState,
+    sound: Boolean = true,
+    onSetSound: (Boolean) -> Unit = {},
+    isEnglish: Boolean = false,
     onSetDefaultDmMode: (String) -> Unit,
     onSetDefaultGroupMode: (String) -> Unit,
     onSetContactRulesApplyInGroups: (Boolean) -> Unit,
@@ -307,8 +312,8 @@ fun NotificationRulesCard(
         Spacer(modifier = Modifier.height(Dimens.Space8))
         Text(
             text = stringResource(Res.string.rules_quiet_vip_note),
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            color = TarcinText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedText,
         )
 
         SectionDivider()
@@ -335,6 +340,14 @@ fun NotificationRulesCard(
             subtitle = stringResource(Res.string.rules_audio_desc),
             checked = settings.notifyAudio,
             onCheckedChange = onSetNotifyAudio,
+        )
+
+        Spacer(modifier = Modifier.height(Dimens.Space6))
+
+        SwitchRow(
+            title = stringResource(Res.string.settings_sound_switch),
+            checked = sound,
+            onCheckedChange = onSetSound,
         )
 
         SectionDivider()
@@ -395,7 +408,7 @@ fun NotificationRulesCard(
                     steps = 8,
                     valueLabel = stringResource(
                         Res.string.rules_timing_seconds_dec,
-                        formatDecimalSeconds(minGhostMs),
+                        formatDecimalSeconds(minGhostMs, isEnglish = isEnglish),
                     ),
                     onValueChange = { minGhostDraftSec = it },
                     onValueChangeFinished = {
@@ -565,10 +578,10 @@ private fun RuleListRow(
 
 private fun formatRuleTarget(rule: Rule, titlesById: Map<String, String>): String {
     val groupName = rule.groupId.takeIf { it.isNotEmpty() }?.let { gid ->
-        titlesById[gid] ?: stripJidDomain(gid)
+        normalizeDisplayText(titlesById[gid] ?: stripJidDomain(gid))
     }
     val contactName = rule.contactId.takeIf { it.isNotEmpty() }?.let { cid ->
-        titlesById[cid] ?: stripJidDomain(cid)
+        normalizeDisplayText(titlesById[cid] ?: stripJidDomain(cid))
     }
     return when {
         groupName != null && contactName != null -> "$contactName · $groupName"

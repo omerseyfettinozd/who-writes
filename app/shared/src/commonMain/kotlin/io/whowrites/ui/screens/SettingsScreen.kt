@@ -6,11 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,11 +31,12 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,11 +80,12 @@ import io.whowrites.shared.resources.settings_delete_all
 import io.whowrites.shared.resources.settings_delete_all_done
 import io.whowrites.shared.resources.settings_delete_all_message
 import io.whowrites.shared.resources.settings_delete_all_title
-import io.whowrites.shared.resources.settings_export_csv
-import io.whowrites.shared.resources.settings_export_json
+import io.whowrites.shared.resources.settings_export_error
 import io.whowrites.shared.resources.settings_export_open_folder
 import io.whowrites.shared.resources.settings_export_row
 import io.whowrites.shared.resources.settings_export_saved
+import io.whowrites.shared.resources.settings_export_short_csv
+import io.whowrites.shared.resources.settings_export_short_json
 import io.whowrites.shared.resources.settings_github
 import io.whowrites.shared.resources.settings_health_cell_autostart_android
 import io.whowrites.shared.resources.settings_health_cell_autostart_off
@@ -106,6 +108,7 @@ import io.whowrites.shared.resources.settings_logout_confirm_message
 import io.whowrites.shared.resources.settings_logout_confirm_title
 import io.whowrites.shared.resources.settings_open_channels
 import io.whowrites.shared.resources.settings_reconnect
+import io.whowrites.shared.resources.settings_reconnecting
 import io.whowrites.shared.resources.settings_retention_days
 import io.whowrites.shared.resources.settings_retention_keep_label
 import io.whowrites.shared.resources.settings_retention_unlimited_short
@@ -116,10 +119,10 @@ import io.whowrites.shared.resources.settings_section_data
 import io.whowrites.shared.resources.settings_section_privacy
 import io.whowrites.shared.resources.settings_section_retention
 import io.whowrites.shared.resources.settings_section_rules
-import io.whowrites.shared.resources.settings_sound_switch
-import io.whowrites.shared.resources.settings_test_ghost
 import io.whowrites.shared.resources.settings_test_sent
-import io.whowrites.shared.resources.settings_test_typing
+import io.whowrites.shared.resources.settings_test_short_ghost
+import io.whowrites.shared.resources.settings_test_short_typing
+import io.whowrites.shared.resources.settings_test_title
 import io.whowrites.shared.resources.settings_title
 import io.whowrites.shared.resources.settings_unofficial_notice
 import io.whowrites.shared.resources.settings_version_app
@@ -157,6 +160,7 @@ import io.whowrites.ui.theme.TarcinText
 import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.fileFolderUri
 import io.whowrites.util.maskPhone
+import io.whowrites.util.normalizeDisplayText
 import io.whowrites.viewmodel.RulesUiState
 import io.whowrites.viewmodel.SettingsUiState
 import org.jetbrains.compose.resources.stringResource
@@ -174,7 +178,6 @@ private data class HealthCellSpec(
  * Health card with 2x2 status cells at top -> Notification rules -> Custom rules -> Privacy ->
  * Retention (7/30/180/Forever) -> Data -> Account -> About -> Outlined red "Delete all history".
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
@@ -182,6 +185,7 @@ fun SettingsScreen(
     platform: PlatformHooks,
     screenPadding: Dp,
     settingsEnterToken: Int = 0,
+    dismissOverlaysToken: Int = 0,
     onSetDefaultDmMode: (String) -> Unit,
     onSetDefaultGroupMode: (String) -> Unit,
     onSetContactRulesApplyInGroups: (Boolean) -> Unit,
@@ -201,14 +205,26 @@ fun SettingsScreen(
     onDeleteAllHistory: () -> Unit,
     onClearFeedback: () -> Unit,
     onRetry: () -> Unit,
+    onReconnect: () -> Unit = onRetry,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
     var lastAppliedEnterToken by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(settingsEnterToken) {
         if (settingsEnterToken != lastAppliedEnterToken) {
             lastAppliedEnterToken = settingsEnterToken
             listState.scrollToItem(0)
+        }
+    }
+
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var showDeleteAllDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(dismissOverlaysToken) {
+        if (dismissOverlaysToken > 0) {
+            showLogoutDialog = false
+            showDeleteAllDialog = false
         }
     }
 
@@ -222,20 +238,33 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(uiState.exportResult) {
-        val content = uiState.exportResult?.content ?: return@LaunchedEffect
-        val ext = if (uiState.exportFormat == "csv") "csv" else "json"
-        val mime = if (ext == "csv") "text/csv" else "text/plain"
-        platform.shareText(
-            fileName = "who-writes-export.$ext",
-            mime = mime,
-            content = content,
-        )
-        onClearFeedback()
+    val reconnectingMessage = stringResource(Res.string.settings_reconnecting)
+    LaunchedEffect(uiState.reconnectTick) {
+        if (uiState.reconnectTick > 0) {
+            snackbarHostState.showSnackbar(reconnectingMessage)
+        }
     }
 
-    var showLogoutDialog by remember { mutableStateOf(false) }
-    var showDeleteAllDialog by remember { mutableStateOf(false) }
+    val exportErrorText = uiState.exportError?.let { stringResource(Res.string.settings_export_error, it) }
+    LaunchedEffect(uiState.exportResult, uiState.exportError) {
+        val content = uiState.exportResult?.content
+        if (content != null) {
+            val ext = if (uiState.exportFormat == "csv") "csv" else "json"
+            val mime = if (ext == "csv") "text/csv" else "text/plain"
+            val shareErr = platform.shareText(
+                fileName = "who-writes-export.$ext",
+                mime = mime,
+                content = content,
+            )
+            if (shareErr != null) {
+                snackbarHostState.showSnackbar(shareErr)
+            }
+            onClearFeedback()
+        } else if (exportErrorText != null) {
+            snackbarHostState.showSnackbar(exportErrorText)
+            onClearFeedback()
+        }
+    }
 
     val isEnglish = uiState.settings.language.equals("en", ignoreCase = true)
     val retentionOptions = listOf(7, 30, 180, 0)
@@ -246,15 +275,19 @@ fun SettingsScreen(
         0 to stringResource(Res.string.settings_retention_unlimited_short),
     )
 
-    LazyColumn(
-        state = listState,
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SutBackground)
-            .padding(horizontal = screenPadding),
-        verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
-        contentPadding = PaddingValues(top = Dimens.Space20, bottom = Dimens.Space32),
+            .background(SutBackground),
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = screenPadding),
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+            contentPadding = PaddingValues(top = Dimens.Space20, bottom = Dimens.Space32),
+        ) {
         item(key = "title") {
             Text(
                 text = stringResource(Res.string.settings_title),
@@ -281,7 +314,7 @@ fun SettingsScreen(
             val waConnected = status.conn == ConnState.CONNECTED
             val accountSummary = status.me?.let { me ->
                 buildString {
-                    if (me.name.isNotBlank()) append(me.name)
+                    if (me.name.isNotBlank()) append(normalizeDisplayText(me.name))
                     if (me.phone.isNotBlank()) {
                         if (isNotEmpty()) append(" · ")
                         append(maskPhone(me.phone))
@@ -385,6 +418,9 @@ fun SettingsScreen(
         item(key = "notification_rules") {
             NotificationRulesCard(
                 uiState = rulesState,
+                sound = uiState.settings.sound,
+                onSetSound = onSetSound,
+                isEnglish = isEnglish,
                 onSetDefaultDmMode = onSetDefaultDmMode,
                 onSetDefaultGroupMode = onSetDefaultGroupMode,
                 onSetContactRulesApplyInGroups = onSetContactRulesApplyInGroups,
@@ -452,7 +488,7 @@ fun SettingsScreen(
             }
         }
 
-        // 5. VERİ (Dışa aktar JSON · CSV, Test bildirimi, Ses & Arka plan, Yeniden bağlan)
+        // 5. VERİ (Dışa aktar JSON · CSV, Test bildirimi, Arka plan, Yeniden bağlan)
         item(key = "section_data") {
             SectionHeader(
                 title = stringResource(Res.string.settings_section_data),
@@ -464,17 +500,7 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = 0.dp,
             ) {
-                Column(modifier = Modifier.padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space6)) {
-                    SwitchRow(
-                        title = stringResource(Res.string.settings_sound_switch),
-                        checked = uiState.settings.sound,
-                        onCheckedChange = onSetSound,
-                    )
-                }
-
-                HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
-
-                // Export row + actions
+                // Export row + 2 full-width buttons
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -505,21 +531,23 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    FlowRow(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                        verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
                     ) {
                         WwSecondaryButton(
-                            text = stringResource(Res.string.settings_export_json),
+                            text = stringResource(Res.string.settings_export_short_json),
                             onClick = { onExportData("json") },
                             enabled = !uiState.isExporting,
                             icon = Icons.Rounded.Download,
+                            modifier = Modifier.weight(1f),
                         )
                         WwSecondaryButton(
-                            text = stringResource(Res.string.settings_export_csv),
+                            text = stringResource(Res.string.settings_export_short_csv),
                             onClick = { onExportData("csv") },
                             enabled = !uiState.isExporting,
                             icon = Icons.Rounded.Download,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                     uiState.exportResult?.path?.let { path ->
@@ -538,7 +566,7 @@ fun SettingsScreen(
 
                 HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
 
-                // Test notifications
+                // Test notifications + 2 full-width buttons
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -556,26 +584,28 @@ fun SettingsScreen(
                             modifier = Modifier.size(Dimens.IconSearch),
                         )
                         Text(
-                            text = stringResource(Res.string.settings_test_typing),
+                            text = stringResource(Res.string.settings_test_title),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = EspressoText,
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    FlowRow(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                        verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
                     ) {
                         WwSecondaryButton(
-                            text = stringResource(Res.string.settings_test_typing),
+                            text = stringResource(Res.string.settings_test_short_typing),
                             onClick = { onSendTestNotification(NotificationKind.TYPING) },
                             icon = Icons.Rounded.NotificationsActive,
+                            modifier = Modifier.weight(1f),
                         )
                         WwSecondaryButton(
-                            text = stringResource(Res.string.settings_test_ghost),
+                            text = stringResource(Res.string.settings_test_short_ghost),
                             onClick = { onSendTestNotification(NotificationKind.GHOST) },
                             icon = Icons.Rounded.NotificationsActive,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                     if (uiState.testNotificationSent) {
@@ -611,7 +641,7 @@ fun SettingsScreen(
                     }
                 } else {
                     ActionListRow(
-                        icon = Icons.Rounded.Tune,
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
                         label = stringResource(Res.string.settings_open_channels),
                         onClick = platform::openNotificationChannelSettings,
                     )
@@ -628,7 +658,7 @@ fun SettingsScreen(
                 ActionListRow(
                     icon = Icons.Rounded.Refresh,
                     label = stringResource(Res.string.settings_reconnect),
-                    onClick = onRetry,
+                    onClick = onReconnect,
                 )
 
                 uiState.deletedCount?.let { count ->
@@ -689,7 +719,7 @@ fun SettingsScreen(
                 val me = status.me
                 if (me != null) {
                     val accountLabel = buildString {
-                        if (me.name.isNotBlank()) append(me.name)
+                        if (me.name.isNotBlank()) append(normalizeDisplayText(me.name))
                         if (me.phone.isNotBlank()) {
                             if (isNotEmpty()) append(" · ")
                             append(maskPhone(me.phone))
@@ -724,7 +754,7 @@ fun SettingsScreen(
             WwCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(Res.string.settings_version_app, platform.appVersion),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = EspressoText,
                 )
                 Spacer(modifier = Modifier.height(Dimens.Space4))
@@ -733,7 +763,7 @@ fun SettingsScreen(
                         Res.string.settings_version_core,
                         uiState.status.version.ifBlank { "—" },
                     ),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MutedText,
                 )
                 Spacer(modifier = Modifier.height(Dimens.Space10))
@@ -762,6 +792,14 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(Dimens.Space16),
+        )
     }
 
     if (showLogoutDialog) {
@@ -834,13 +872,17 @@ private fun HealthStatusCard(
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space6)) {
             cells.chunked(2).forEach { pair ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
                 ) {
                     pair.forEach { cell ->
                         HealthStatusCell(
                             spec = cell,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
                         )
                     }
                     if (pair.size == 1) {
@@ -886,9 +928,10 @@ private fun HealthStatusCell(
             Text(
                 text = spec.label,
                 fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = if (spec.healthy) FontWeight.Bold else FontWeight.ExtraBold,
                 color = fg,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

@@ -3,6 +3,7 @@ package io.whowrites.desktop
 import io.whowrites.PlatformHooks
 import io.whowrites.core.ApiConnectionConfig
 import io.whowrites.core.DaemonLauncher
+import io.whowrites.util.UiPreferences
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -29,7 +30,11 @@ class DesktopPlatformHooks(
     private val commandLauncher: (List<String>) -> Boolean = ::launchDetachedCommand,
     private val clipboardWriter: (String) -> Unit = ::writeAwtClipboard,
     private val daemonProcessFinder: () -> DaemonProcessInfo? = ::findRunningDaemonProcess,
+    private val uiConfigFileProvider: () -> File = ::defaultUiConfigFile,
+    private val onReconnect: () -> Unit = {},
 ) : PlatformHooks {
+
+    private val prefsLock = Any()
 
     override val isDesktop: Boolean = true
 
@@ -69,8 +74,42 @@ class DesktopPlatformHooks(
         runCatching { clipboardWriter(text) }
     }
 
-    override fun shareText(fileName: String, mime: String, content: String) {
+    override fun shareText(fileName: String, mime: String, content: String): String? {
         copyToClipboard(content)
+        return null
+    }
+
+    override fun getPreference(key: String): String? = synchronized(prefsLock) {
+        val raw = readUiConfigText() ?: return null
+        UiPreferences.readValue(raw, key)
+    }
+
+    override fun setPreference(key: String, value: String?) = synchronized(prefsLock) {
+        val next = UiPreferences.writeValue(readUiConfigText(), key, value)
+        writeUiConfigText(next)
+    }
+
+    override fun reconnectCore() {
+        onReconnect()
+    }
+
+    private fun readUiConfigText(): String? {
+        val file = uiConfigFileProvider()
+        if (!file.isFile) return null
+        return runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+    }
+
+    private fun writeUiConfigText(encoded: String) {
+        runCatching {
+            val file = uiConfigFileProvider()
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(encoded, Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(encoded, Charsets.UTF_8)
+                tmp.delete()
+            }
+        }
     }
 
     override fun requestNotificationPermission() = Unit
@@ -107,6 +146,9 @@ class DesktopPlatformHooks(
     companion object {
         const val WHATSAPP_WEB_URL = "https://web.whatsapp.com"
         const val DEFAULT_APP_VERSION = "2.1.0"
+
+        fun defaultUiConfigFile(userHome: String = System.getProperty("user.home").orEmpty()): File =
+            File(File(File(userHome, ".config"), "who-writes"), "ui.json")
 
         fun resolveAppVersion(): String {
             System.getProperty("whowrites.version")?.takeIf { it.isNotBlank() }?.let { return it }

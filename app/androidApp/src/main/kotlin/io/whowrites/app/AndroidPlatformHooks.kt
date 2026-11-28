@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,14 +16,20 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.whowrites.PlatformHooks
+import io.whowrites.app.core.CoreHost
 import io.whowrites.app.notify.WhatsAppLauncher
+import java.io.File
 
 /** Android implementation of [PlatformHooks] (DESIGN §3.4 "Arka plan", §3.5). */
 class AndroidPlatformHooks(private val activity: Activity) : PlatformHooks {
 
     override val appVersion: String = BuildConfig.VERSION_NAME
     override val isDesktop: Boolean = false
+    private val prefs by lazy {
+        activity.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
 
     override fun openWhatsApp() {
         val intent = WhatsAppLauncher.launchIntent(activity)
@@ -39,13 +46,43 @@ class AndroidPlatformHooks(private val activity: Activity) : PlatformHooks {
         cm?.setPrimaryClip(ClipData.newPlainText("Who Writes", text))
     }
 
-    override fun shareText(fileName: String, mime: String, content: String) {
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_TEXT, content)
-            putExtra(Intent.EXTRA_SUBJECT, fileName)
+    override fun shareText(fileName: String, mime: String, content: String): String? {
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').ifBlank { "export.txt" }
+        return try {
+            val exportsDir = File(activity.cacheDir, EXPORTS_DIR)
+            if (!exportsDir.exists() && !exportsDir.mkdirs()) {
+                return "Could not create export directory"
+            }
+            val outFile = File(exportsDir, safeName)
+            outFile.writeText(content, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(activity, EXPORT_AUTHORITY, outFile)
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, safeName)
+                clipData = ClipData.newUri(activity.contentResolver, safeName, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(sendIntent, safeName).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.startActivity(chooser)
+            null
+        } catch (e: Exception) {
+            e.localizedMessage ?: e.javaClass.simpleName
         }
-        start(Intent.createChooser(sendIntent, fileName))
+    }
+
+    override fun getPreference(key: String): String? = prefs.getString(key, null)
+
+    override fun setPreference(key: String, value: String?) {
+        prefs.edit().apply {
+            if (value == null) remove(key) else putString(key, value)
+        }.apply()
+    }
+
+    override fun reconnectCore() {
+        CoreHost.networkChanged()
     }
 
     override fun hasNotificationPermission(): Boolean? {
@@ -114,6 +151,9 @@ class AndroidPlatformHooks(private val activity: Activity) : PlatformHooks {
 
     companion object {
         const val REQUEST_NOTIFICATIONS = 4201
+        const val PREFS_NAME = "who_writes_ui"
+        const val EXPORT_AUTHORITY = "io.whowrites.app.exports"
+        private const val EXPORTS_DIR = "exports"
 
         /** Known vendor "autostart / app launch" screens; first resolvable one wins. */
         private val OEM_AUTOSTART = listOf(

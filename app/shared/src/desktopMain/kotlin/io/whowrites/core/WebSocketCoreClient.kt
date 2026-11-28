@@ -90,6 +90,12 @@ class WebSocketCoreClient(
         }
     }
 
+    override fun reconnect() {
+        if (!closed && _connection.value !is ClientConnection.Connected) {
+            connect()
+        }
+    }
+
     override suspend fun <T> call(
         method: String,
         params: JsonElement?,

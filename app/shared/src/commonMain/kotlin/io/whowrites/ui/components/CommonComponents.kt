@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,11 +41,16 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_cancel
 import io.whowrites.shared.resources.detail_privacy_footer
@@ -433,5 +440,55 @@ fun PrivacyBottomPill(
                 maxLines = 1,
             )
         }
+    }
+}
+
+/** Captures press coordinates for menu anchoring and triggers [onSecondaryClick] on right-click. */
+fun Modifier.contextMenuPointerTrigger(
+    enabled: Boolean = true,
+    onPressPosition: (Offset) -> Unit,
+    onSecondaryClick: () -> Unit,
+): Modifier {
+    if (!enabled) return this
+    return pointerInput(enabled) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.type == PointerEventType.Press) {
+                    event.changes.firstOrNull()?.position?.let(onPressPosition)
+                    if (event.buttons.isSecondaryPressed) {
+                        onSecondaryClick()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Anchors a Sütlü Kahve dropdown menu to [anchorOffset] (falling back to the right edge). */
+@Composable
+fun AnchoredDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    anchorOffset: Offset?,
+    containerWidthPx: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val anchorPx = anchorOffset ?: Offset(containerWidthPx.toFloat(), 0f)
+    Box(
+        modifier = modifier.offset {
+            IntOffset(
+                x = anchorPx.x.roundToInt().coerceIn(0, (containerWidthPx - 1).coerceAtLeast(0)),
+                y = anchorPx.y.roundToInt().coerceAtLeast(0),
+            )
+        },
+    ) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            containerColor = KremaSurface,
+            content = content,
+        )
     }
 }

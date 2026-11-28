@@ -72,6 +72,7 @@ import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.dayKey
 import io.whowrites.util.formatDayPill
 import io.whowrites.util.formatDuration
+import io.whowrites.util.normalizeDisplayText
 import io.whowrites.util.stripJidDomain
 import io.whowrites.util.whatsAppDigits
 import io.whowrites.viewmodel.ContactDetailUiState
@@ -103,11 +104,19 @@ fun ContactDetailContent(
     onRetry: () -> Unit,
     onCopyNumber: (String) -> Unit,
     onOpenWhatsAppChat: (String) -> Unit,
+    dismissOverlaysToken: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     var selectedSessionId by remember(uiState.contactId) { mutableStateOf<String?>(null) }
     var showQuickRule by remember(uiState.contactId) { mutableStateOf(false) }
+
+    LaunchedEffect(dismissOverlaysToken) {
+        if (dismissOverlaysToken > 0) {
+            selectedSessionId = null
+            showQuickRule = false
+        }
+    }
 
     val shouldLoadMore by remember(uiState.nextBefore, uiState.isLoadingMore, uiState.sessions.size) {
         derivedStateOf {
@@ -121,7 +130,7 @@ fun ContactDetailContent(
     }
 
     val chat = uiState.chat
-    val title = chat?.title?.ifBlank { null } ?: stripJidDomain(uiState.contactId)
+    val title = normalizeDisplayText(chat?.title?.ifBlank { null } ?: stripJidDomain(uiState.contactId))
     val digits = whatsAppDigits(chat?.phone)
     val todayDate = remember(uiState.nowMs) { dayKey(uiState.nowMs) }
     val grouped = remember(uiState.sessions) { uiState.sessions.groupBy { dayKey(it.startedAt) } }
@@ -135,7 +144,13 @@ fun ContactDetailContent(
     val vip = resolvedRule?.vip ?: uiState.vip
 
     val totalCount = uiState.stats?.total ?: chat?.total ?: uiState.sessions.size
-    val baseSubtitle = chat?.subtitle.orEmpty()
+    val rawSubtitle = normalizeDisplayText(chat?.subtitle.orEmpty())
+    val showUnsavedBadge = (chat != null && !chat.isSaved && !chat.phone.isNullOrBlank()) ||
+        rawSubtitle.contains("Rehberde kayıtlı değil")
+    val baseSubtitle = rawSubtitle
+        .replace(" · Rehberde kayıtlı değil", "")
+        .replace("Rehberde kayıtlı değil", "")
+        .trim()
     val headerSubtitle = when {
         baseSubtitle.isNotBlank() && totalCount > 0 ->
             "$baseSubtitle · ${stringResource(Res.string.detail_sessions_count, totalCount)}"
@@ -153,7 +168,7 @@ fun ContactDetailContent(
             title = title,
             subtitle = headerSubtitle,
             isGroup = false,
-            showUnsavedIcon = chat != null && !chat.isSaved && !chat.phone.isNullOrBlank(),
+            showUnsavedIcon = showUnsavedBadge,
             showBack = showBackButton,
             onBack = onBack,
             onCopyNumber = digits?.let { d -> { onCopyNumber("+$d") } },
@@ -184,7 +199,7 @@ fun ContactDetailContent(
                 .fillMaxWidth()
                 .padding(horizontal = screenPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
-            contentPadding = PaddingValues(top = Dimens.Space16, bottom = Dimens.Space16),
+            contentPadding = PaddingValues(top = Dimens.Space16, bottom = 72.dp),
         ) {
             if (uiState.error != null) {
                 item(key = "error") {

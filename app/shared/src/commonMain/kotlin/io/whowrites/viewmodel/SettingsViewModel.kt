@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import io.whowrites.core.ClientConnection
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
+import io.whowrites.model.ConnState
 import io.whowrites.model.ExportResult
 import io.whowrites.model.Settings
 import io.whowrites.model.Status
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,11 +24,14 @@ data class SettingsUiState(
     val status: Status = Status(),
     val settings: Settings = Settings(),
     val isLoading: Boolean = false,
+    val isReconnecting: Boolean = false,
+    val reconnectTick: Int = 0,
     val isExporting: Boolean = false,
     val isDeleting: Boolean = false,
     val isLoggingOut: Boolean = false,
     val exportResult: ExportResult? = null,
     val exportFormat: String? = null,
+    val exportError: String? = null,
     val deletedCount: Int? = null,
     val testNotificationSent: Boolean = false,
     val error: String? = null,
@@ -35,6 +40,8 @@ data class SettingsUiState(
 class SettingsViewModel(
     private val api: CoreApi,
     private val onSettingsUpdated: (Settings) -> Unit = {},
+    private val onStatusUpdated: (Status) -> Unit = {},
+    private val onReconnectingChanged: (Boolean) -> Unit = {},
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -87,11 +94,51 @@ class SettingsViewModel(
                         error = null,
                     )
                 }
+                onStatusUpdated(status)
                 onSettingsUpdated(settings)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isLoading = false, error = e.message ?: "Failed to load settings")
                 }
+            }
+        }
+    }
+
+    fun reconnect(triggerPlatformReconnect: () -> Unit = {}) {
+        vmScope.launch {
+            _uiState.update {
+                it.copy(
+                    isReconnecting = true,
+                    reconnectTick = it.reconnectTick + 1,
+                    status = it.status.copy(conn = ConnState.CONNECTING),
+                    error = null,
+                )
+            }
+            onReconnectingChanged(true)
+            runCatching { triggerPlatformReconnect() }
+            delay(RECONNECT_TRANSITION_MS)
+            try {
+                val status = api.statusGet()
+                val settings = runCatching { api.settingsGet() }.getOrElse { _uiState.value.settings }
+                _uiState.update {
+                    it.copy(
+                        status = status,
+                        settings = settings,
+                        isReconnecting = false,
+                        error = null,
+                    )
+                }
+                onReconnectingChanged(false)
+                onStatusUpdated(status)
+                onSettingsUpdated(settings)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isReconnecting = false,
+                        error = e.message ?: "Reconnect failed",
+                    )
+                }
+                onReconnectingChanged(false)
             }
         }
     }
@@ -136,13 +183,22 @@ class SettingsViewModel(
 
     fun exportData(format: String) {
         vmScope.launch {
-            _uiState.update { it.copy(isExporting = true, error = null, exportResult = null, exportFormat = format) }
+            _uiState.update {
+                it.copy(
+                    isExporting = true,
+                    error = null,
+                    exportResult = null,
+                    exportFormat = format,
+                    exportError = null,
+                )
+            }
             try {
                 val res = api.dataExport(format)
                 _uiState.update { it.copy(isExporting = false, exportResult = res, exportFormat = format) }
             } catch (e: Exception) {
+                val msg = e.message ?: "data.export failed"
                 _uiState.update {
-                    it.copy(isExporting = false, error = e.message ?: "data.export failed")
+                    it.copy(isExporting = false, error = msg, exportError = msg)
                 }
             }
         }
@@ -167,11 +223,16 @@ class SettingsViewModel(
             it.copy(
                 exportResult = null,
                 exportFormat = null,
+                exportError = null,
                 deletedCount = null,
                 testNotificationSent = false,
                 error = null,
             )
         }
+    }
+
+    companion object {
+        const val RECONNECT_TRANSITION_MS = 450L
     }
 
     private fun patchSettings(patch: JsonObject) {

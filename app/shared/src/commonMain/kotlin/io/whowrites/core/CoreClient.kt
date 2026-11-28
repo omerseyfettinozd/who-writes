@@ -45,5 +45,7 @@ interface CoreClient {
         deserializer: DeserializationStrategy<T>,
     ): T
 
+    fun reconnect() = Unit
+
     fun close()
 }

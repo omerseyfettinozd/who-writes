@@ -173,4 +173,40 @@ class DesktopPlatformHooksTest {
         fallbackHooks.openUrl("file:///tmp/who%20writes/exports")
         assertEquals(listOf(listOf("xdg-open", "/tmp/who writes/exports")), fallbackCalls)
     }
+
+    @Test
+    fun preferencesPersistInUiJsonAcrossInstances() {
+        val dir = createTempDirectory("who-writes-ui-test").toFile()
+        try {
+            val configFile = File(dir, "ui.json")
+            val hooks1 = DesktopPlatformHooks(
+                osName = "Linux",
+                desktopBrowserOpener = { false },
+                desktopFileOpener = { false },
+                commandLauncher = { false },
+                clipboardWriter = {},
+                daemonProcessFinder = { null },
+                uiConfigFileProvider = { configFile },
+            )
+            assertNull(hooks1.getPreference("mutedPrevious"))
+            hooks1.setPreference("mutedPrevious", """{"|905551112233@s.whatsapp.net":null}""")
+            assertEquals("""{"|905551112233@s.whatsapp.net":null}""", hooks1.getPreference("mutedPrevious"))
+
+            val hooks2 = DesktopPlatformHooks(
+                osName = "Linux",
+                desktopBrowserOpener = { false },
+                desktopFileOpener = { false },
+                commandLauncher = { false },
+                clipboardWriter = {},
+                daemonProcessFinder = { null },
+                uiConfigFileProvider = { configFile },
+            )
+            assertEquals("""{"|905551112233@s.whatsapp.net":null}""", hooks2.getPreference("mutedPrevious"))
+
+            hooks2.setPreference("mutedPrevious", null)
+            assertNull(hooks2.getPreference("mutedPrevious"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

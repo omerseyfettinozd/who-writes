@@ -129,7 +129,7 @@ fun HourHistogram(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            listOf("0", "6", "12", "18").forEach { tick ->
+            listOf("0", "6", "12", "18", "23").forEach { tick ->
                 Text(
                     text = tick,
                     style = MaterialTheme.typography.labelSmall,

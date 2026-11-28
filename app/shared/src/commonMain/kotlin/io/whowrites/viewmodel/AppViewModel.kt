@@ -22,10 +22,55 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+enum class AppTab(val route: String) {
+    FEED("feed"),
+    CHATS("chats"),
+    SETTINGS("settings"),
+    ;
+
+    companion object {
+        fun fromRoute(route: String?): AppTab? = entries.firstOrNull { it.route == route }
+    }
+}
+
+sealed interface TabNavPlan {
+    data object Stay : TabNavPlan
+    data object PopToChats : TabNavPlan
+    data class Navigate(
+        val route: String,
+        val popUpToRoute: String,
+        val saveState: Boolean = true,
+        val launchSingleTop: Boolean = true,
+        val restoreState: Boolean = true,
+    ) : TabNavPlan
+}
+
+fun planTopTabNavigation(
+    target: AppTab,
+    currentRoute: String?,
+    startDestination: String = AppTab.FEED.route,
+    contactDetailRoute: String = "contact/{id}",
+): TabNavPlan {
+    if (currentRoute == target.route) return TabNavPlan.Stay
+    if (currentRoute == contactDetailRoute && target == AppTab.CHATS) {
+        return TabNavPlan.PopToChats
+    }
+    return TabNavPlan.Navigate(
+        route = target.route,
+        popUpToRoute = startDestination,
+        saveState = true,
+        launchSingleTop = true,
+        restoreState = true,
+    )
+}
+
 data class AppUiState(
     val connection: ClientConnection = ClientConnection.Connecting,
     val status: Status = Status(),
     val settings: Settings = Settings(),
+    val selectedTab: AppTab = AppTab.FEED,
+    val dismissOverlaysToken: Int = 0,
+    val isReconnecting: Boolean = false,
     val isInitialized: Boolean = false,
     val inOnboarding: Boolean = false,
     val nowMs: Long = 0L,
@@ -42,10 +87,17 @@ class AppViewModel(
     private val api: CoreApi,
     private val clock: () -> Long = ::systemNowMs,
     scope: CoroutineScope? = null,
+    getPreference: (String) -> String? = { null },
+    setPreference: (String, String?) -> Unit = { _, _ -> },
 ) : ViewModel() {
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
-    val ruleEditor: RuleEditor = RuleEditor(api = api, scope = vmScope)
+    val ruleEditor: RuleEditor = RuleEditor(
+        api = api,
+        scope = vmScope,
+        getPreference = getPreference,
+        setPreference = setPreference,
+    )
 
     private val _uiState = MutableStateFlow(
         AppUiState(
@@ -129,6 +181,34 @@ class AppViewModel(
 
     fun onSettingsUpdated(settings: Settings) {
         applySettings(settings)
+    }
+
+    fun selectTab(tab: AppTab) {
+        _uiState.update {
+            it.copy(
+                selectedTab = tab,
+                dismissOverlaysToken = it.dismissOverlaysToken + 1,
+            )
+        }
+    }
+
+    fun syncTabForRoute(route: String?) {
+        val mapped = AppTab.fromRoute(route) ?: return
+        _uiState.update { state ->
+            if (state.selectedTab == mapped) state else state.copy(selectedTab = mapped)
+        }
+    }
+
+    fun dismissOverlays() {
+        _uiState.update { it.copy(dismissOverlaysToken = it.dismissOverlaysToken + 1) }
+    }
+
+    fun setReconnecting(reconnecting: Boolean) {
+        _uiState.update { it.copy(isReconnecting = reconnecting) }
+    }
+
+    fun onStatusUpdated(status: Status) {
+        applyStatus(status)
     }
 
     fun resumeNotifications() = setPausedUntil(0L)

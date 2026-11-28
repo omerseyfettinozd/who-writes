@@ -48,7 +48,7 @@
     <string name="feed_summary">Bugün %1$d · Yazıp silen %2$d · Gönderen %3$d</string>
     <string name="feed_filter_all">Tümü</string>
     <string name="feed_filter_live">Canlı</string>
-    <string name="feed_filter_ghost">Yazıp Sildi</string>
+    <string name="feed_filter_ghost">Yazıp sildi</string>
     <string name="feed_filter_sent">Gönderdi</string>
     <string name="feed_filter_audio">Sesli</string>
     <string name="feed_filter_groups">Gruplar</string>
@@ -69,6 +69,7 @@
     <string name="feed_detail_contact_rule">Bu kişi için kural</string>
     <string name="feed_detail_delete">Kaydı sil</string>
     <string name="feed_detail_delete_title">Kaydı sil</string>
+    <string name="feed_detail_delete_records_title">Kayıtları sil</string>
     <string name="feed_detail_delete_message">Bu yazma kaydı kalıcı olarak silinecek.</string>
     <string name="feed_select_prompt_title">Bir oturum seç</string>
     <string name="feed_select_prompt_subtitle">Detayları görmek için soldaki listeden bir oturuma tıkla.</string>
@@ -130,7 +131,7 @@
     <string name="rules_quiet_enable">Sessiz saatleri etkinleştir</string>
     <string name="rules_quiet_start">Başlangıç</string>
     <string name="rules_quiet_end">Bitiş</string>
-    <string name="rules_quiet_vip_note">VIP kişiler sessiz saatleri deler.</string>
+    <string name="rules_quiet_vip_note">VIP kişiler sessiz saatlerde de bildirim alır.</string>
     <string name="rules_quiet_pick_time">Saat seç</string>
     <string name="day_mon">Pt</string>
     <string name="day_tue">Sa</string>
@@ -183,15 +184,18 @@
     <string name="privacy_title">Çevrimiçi görünmemek için</string>
     <string name="privacy_desc">Bağlı cihaz çevrimiçi sinyal dinler; gizlilik ayarını kısıtlaman önerilir.</string>
     <string name="privacy_step_1">1. WhatsApp → Ayarlar → Gizlilik menüsünü aç.</string>
-    <string name="privacy_step_2">2. Son görülme ve çevrimiçi → Son görülme: "Hiç kimse" seç.</string>
-    <string name="privacy_step_3">3. Çevrimiçi: "Son görülme ile aynı" olarak ayarla.</string>
+    <string name="privacy_step_2">2. Son görülme ve çevrimiçi → Son görülme: “Hiç kimse” seç.</string>
+    <string name="privacy_step_3">3. Çevrimiçi: “Son görülme ile aynı” olarak ayarla.</string>
     <string name="privacy_open_whatsapp">WhatsApp'ı aç</string>
 
     <string name="settings_notifications_title">Bildirimler</string>
     <string name="settings_notifications_desc">Ses ve sistem bildirim kanallarını yönet.</string>
     <string name="settings_sound_switch">Bildirim sesi</string>
+    <string name="settings_test_title">Test bildirimi</string>
     <string name="settings_test_typing">Deneme: Yazıyor</string>
     <string name="settings_test_ghost">Deneme: Yazıp sildi</string>
+    <string name="settings_test_short_typing">Yazıyor</string>
+    <string name="settings_test_short_ghost">Yazıp sildi</string>
     <string name="settings_test_sent">Deneme bildirimi gönderildi</string>
     <string name="settings_open_channels">Bildirim kanallarını aç</string>
 
@@ -214,9 +218,12 @@
     <string name="settings_retention_unlimited">Sınırsız</string>
     <string name="settings_export_json">Dışa aktar (JSON)</string>
     <string name="settings_export_csv">Dışa aktar (CSV)</string>
+    <string name="settings_export_short_json">JSON</string>
+    <string name="settings_export_short_csv">CSV</string>
     <string name="settings_export_saved">Dışa aktarıldı: %1$s</string>
     <string name="settings_export_open_folder">Klasörü aç</string>
     <string name="settings_export_ready">Dışa aktarma hazır</string>
+    <string name="settings_export_error">Dışa aktarma başarısız: %1$s</string>
     <string name="settings_delete_all">Tüm geçmişi sil</string>
     <string name="settings_delete_all_title">Tüm geçmişi sil</string>
     <string name="settings_delete_all_message">Kayıtlı tüm yazma geçmişi kalıcı olarak silinecek. Bu işlem geri alınamaz.</string>
@@ -247,7 +254,7 @@
     <string name="onboarding_code_hint">905xxxxxxxxx</string>
     <string name="onboarding_code_label">Ülke kodu ile telefon numaran</string>
     <string name="onboarding_code_get">Kod al</string>
-    <string name="onboarding_code_steps">WhatsApp → ⋮ → Bağlı cihazlar → Cihaz bağla → altta "Bunun yerine telefon numarasıyla bağlan" → kodu gir. Kod birkaç dakika geçerli; süresi dolarsa yeniden "Kod al".</string>
+    <string name="onboarding_code_steps">WhatsApp → ⋮ → Bağlı cihazlar → Cihaz bağla → altta “Bunun yerine telefon numarasıyla bağlan” → kodu gir. Kod birkaç dakika geçerli; süresi dolarsa yeniden “Kod al”.</string>
     <string name="onboarding_code_invalid_phone">Lütfen ülke kodu ile geçerli bir numara gir (örn. 905xxxxxxxxx).</string>
     <string name="onboarding_success_title">Bağlandı!</string>
     <string name="onboarding_success_subtitle">Kişilerin yükleniyor…</string>
@@ -277,11 +284,12 @@
     <string name="mode_reset_default">Varsayılana dön</string>
     <string name="chats_title">Sohbetler</string>
     <string name="chats_summary">%1$d kişi · %2$d grup yazdı</string>
+    <string name="chats_all_summary">%1$d kişi · %2$d grup</string>
     <string name="chats_segment_people">Kişiler</string>
     <string name="chats_segment_groups">Gruplar</string>
     <string name="chats_active_only">Yalnız yazanlar</string>
     <string name="chats_empty_title">Sohbet bulunamadı</string>
-    <string name="chats_empty_active_subtitle">Henüz yazan yok. Tüm rehberi görmek için 'Yalnız yazanlar' anahtarını kapat.</string>
+    <string name="chats_empty_active_subtitle">Henüz yazan yok. Tüm rehberi görmek için “Yalnız yazanlar” anahtarını kapat.</string>
     <string name="chats_empty_all_subtitle">Aramana uyan sohbet yok.</string>
     <string name="chats_select_prompt_title">Bir sohbet seç</string>
     <string name="chats_select_prompt_subtitle">Ayrıntılar ve bildirim modu için soldan bir kişi ya da grup seç.</string>
@@ -298,6 +306,7 @@
     <string name="chat_menu_vip_on">VIP yap</string>
     <string name="chat_menu_vip_off">VIP'den çıkar</string>
     <string name="detail_copy_number">Numarayı kopyala</string>
+    <string name="detail_copy_name">Adı kopyala</string>
     <string name="detail_copied">Kopyalandı</string>
     <string name="detail_open_whatsapp">WhatsApp'ta aç</string>
     <string name="detail_unsaved_cd">Rehberde kayıtlı değil</string>
@@ -315,6 +324,8 @@
     <string name="group_heatmap_title">Grup saat ısı haritası</string>
     <string name="group_busiest">En hareketli: %1$s %2$s</string>
     <string name="group_members_count">Üyeler (%1$d)</string>
+    <string name="group_members_count_excluding_you">Üyeler (%1$d · sen hariç)</string>
+    <string name="group_members_count_partial">Üyeler (%1$d / %2$d)</string>
     <string name="group_members_empty">Üye bilgisi henüz yok.</string>
     <string name="group_history_title">Grup geçmişi</string>
     <string name="group_member_mode_label">Bu gruptaki bildirim modu</string>
@@ -350,7 +361,7 @@
     <string name="feed_detail_header_meta">%1$s · %2$d oturum</string>
     <string name="feed_detail_open_all_history">Tüm geçmişi aç</string>
     <string name="feed_detail_action_copy">Kopyala</string>
-    <string name="feed_detail_action_whatsapp">WhatsApp\'ta aç</string>
+    <string name="feed_detail_action_whatsapp">WhatsApp'ta aç</string>
     <string name="feed_detail_action_rule">Kural</string>
     <string name="feed_detail_mute_person">Bu kişiyi sustur</string>
     <string name="feed_detail_mute_group">Bu grubu sustur</string>
@@ -379,11 +390,11 @@
     <string name="settings_health_cell_perm_warn">Bildirim izni: Ver</string>
     <string name="settings_health_cell_battery_ok">Pil muafiyeti</string>
     <string name="settings_health_cell_battery_warn">Pil: Kısıtlı</string>
-    <string name="settings_health_cell_autostart_android">Oto. başlatma: Ayarla</string>
+    <string name="settings_health_cell_autostart_android">Otomatik başlatma: Ayarla</string>
     <string name="settings_health_cell_daemon_ok">Servis çalışıyor</string>
     <string name="settings_health_cell_daemon_warn">Servis: Kapalı</string>
-    <string name="settings_health_cell_autostart_on">Oto. başlatma: Açık</string>
-    <string name="settings_health_cell_autostart_off">Oto. başlatma: Kapalı</string>
+    <string name="settings_health_cell_autostart_on">Otomatik başlatma: Açık</string>
+    <string name="settings_health_cell_autostart_off">Otomatik başlatma: Kapalı</string>
     <string name="settings_health_cell_notify_sound">Bildirimler: Sesli</string>
     <string name="settings_health_cell_notify_silent">Bildirimler: Sessiz</string>
     <string name="settings_section_rules">BİLDİRİM KURALLARI</string>
@@ -396,6 +407,7 @@
     <string name="settings_retention_unlimited_short">Süresiz</string>
     <string name="settings_retention_keep_label">Kayıtları sakla</string>
     <string name="settings_export_row">Dışa aktar</string>
-    <string name="settings_reconnect">Bağlantıyı yenile</string>
+    <string name="settings_reconnect">Yeniden bağlan</string>
+    <string name="settings_reconnecting">Yeniden bağlanılıyor…</string>
     <string name="settings_custom_retention_note">Mevcut saklama süresi: %1$d gün</string>
 </resources>

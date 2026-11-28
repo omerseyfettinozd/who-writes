@@ -148,4 +148,46 @@ class ChatsViewModelTest {
         runCurrent()
         assertEquals(callsAfter, fake.listCalls().size)
     }
+
+    @Test
+    fun countsUpdateWhenActiveOnlyToggles() = runTest {
+        val fake = FakeCoreClient()
+        val activePeople = (1..5).map { chat("ap$it@s.whatsapp.net") }
+        val allPeople = (1..120).map { chat("p$it@s.whatsapp.net") }
+        val activeGroups = listOf(chat("ag1@g.us", isGroup = true))
+        val allGroups = (1..7).map { chat("g$it@g.us", isGroup = true) }
+
+        fake.onCall("chats.list") { params ->
+            val obj = params as? JsonObject
+            val activeOnly = obj.bool("activeOnly") ?: true
+            val isGroup = obj.str("kind") == "group"
+            val list = when {
+                isGroup && activeOnly -> activeGroups
+                isGroup -> allGroups
+                activeOnly -> activePeople
+                else -> allPeople
+            }
+            val offset = obj.int("offset") ?: 0
+            val limit = obj.int("limit") ?: 100
+            json.encodeToJsonElement(
+                ChatsResult.serializer(),
+                ChatsResult(items = list.drop(offset).take(limit), total = list.size),
+            )
+        }
+
+        val vm = ChatsViewModel(api = CoreApi(fake), scope = backgroundScope)
+        runCurrent()
+        assertEquals(5, vm.uiState.value.activePeopleCount)
+        assertEquals(1, vm.uiState.value.activeGroupCount)
+
+        vm.setActiveOnly(false)
+        runCurrent()
+        assertEquals(120, vm.uiState.value.activePeopleCount)
+        assertEquals(7, vm.uiState.value.activeGroupCount)
+
+        vm.setActiveOnly(true)
+        runCurrent()
+        assertEquals(5, vm.uiState.value.activePeopleCount)
+        assertEquals(1, vm.uiState.value.activeGroupCount)
+    }
 }

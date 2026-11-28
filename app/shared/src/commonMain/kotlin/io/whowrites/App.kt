@@ -67,7 +67,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -102,6 +101,7 @@ import io.whowrites.ui.theme.WhoWritesTheme
 import io.whowrites.util.decodeRouteParam
 import io.whowrites.util.encodeRouteParam
 import io.whowrites.util.parseDeepLinkContactId
+import io.whowrites.viewmodel.AppTab
 import io.whowrites.viewmodel.AppViewModel
 import io.whowrites.viewmodel.ChatsViewModel
 import io.whowrites.viewmodel.ContactDetailViewModel
@@ -110,6 +110,8 @@ import io.whowrites.viewmodel.GroupPulseViewModel
 import io.whowrites.viewmodel.OnboardingViewModel
 import io.whowrites.viewmodel.RulesViewModel
 import io.whowrites.viewmodel.SettingsViewModel
+import io.whowrites.viewmodel.TabNavPlan
+import io.whowrites.viewmodel.planTopTabNavigation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -135,15 +137,15 @@ object Routes {
 private fun isGroupId(id: String): Boolean = id.endsWith("@g.us")
 
 private data class TopTab(
-    val route: String,
+    val tab: AppTab,
     val labelRes: StringResource,
     val icon: ImageVector,
 )
 
 private val TopTabs = listOf(
-    TopTab(Routes.FEED, Res.string.nav_feed, Icons.Rounded.Notifications),
-    TopTab(Routes.CHATS, Res.string.nav_chats, Icons.Rounded.Forum),
-    TopTab(Routes.SETTINGS, Res.string.nav_settings, Icons.Rounded.Settings),
+    TopTab(AppTab.FEED, Res.string.nav_feed, Icons.Rounded.Notifications),
+    TopTab(AppTab.CHATS, Res.string.nav_chats, Icons.Rounded.Forum),
+    TopTab(AppTab.SETTINGS, Res.string.nav_settings, Icons.Rounded.Settings),
 )
 
 /**
@@ -176,7 +178,11 @@ fun App(
     val vmKey = remember(client) { client.hashCode().toString() }
 
     val appViewModel: AppViewModel = viewModel(key = "app_$vmKey") {
-        AppViewModel(api = api)
+        AppViewModel(
+            api = api,
+            getPreference = platform::getPreference,
+            setPreference = platform::setPreference,
+        )
     }
     val sharedRules = appViewModel.ruleEditor
     val feedViewModel: FeedViewModel = viewModel(key = "feed_$vmKey") {
@@ -202,6 +208,8 @@ fun App(
         SettingsViewModel(
             api = api,
             onSettingsUpdated = appViewModel::onSettingsUpdated,
+            onStatusUpdated = appViewModel::onStatusUpdated,
+            onReconnectingChanged = appViewModel::setReconnecting,
         )
     }
     val onboardingViewModel: OnboardingViewModel = viewModel(key = "onboarding_$vmKey") {
@@ -257,19 +265,43 @@ fun App(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun navigateTopTab(route: String) {
-        if (currentRoute == route) return
-        savedTopRoute = route
+    fun navigateTopTab(tab: AppTab) {
+        feedViewModel.dismissOverlays()
+        appViewModel.selectTab(tab)
+        savedTopRoute = tab.route
         savedDetailChatId = null
-        if (route == Routes.SETTINGS) {
+        if (tab == AppTab.SETTINGS) {
             settingsEnterToken++
         }
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        when (
+            val plan = planTopTabNavigation(
+                target = tab,
+                currentRoute = currentRoute,
+                startDestination = initialStartDestination,
+                contactDetailRoute = Routes.CONTACT_DETAIL,
+            )
+        ) {
+            TabNavPlan.Stay -> Unit
+            TabNavPlan.PopToChats -> {
+                if (!navController.popBackStack(Routes.CHATS, inclusive = false)) {
+                    navController.navigate(tab.route) {
+                        popUpTo(initialStartDestination) {
+                            saveState = true
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
             }
-            launchSingleTop = true
-            restoreState = true
+            is TabNavPlan.Navigate -> {
+                navController.navigate(plan.route) {
+                    popUpTo(plan.popUpToRoute) {
+                        saveState = plan.saveState
+                    }
+                    launchSingleTop = plan.launchSingleTop
+                    restoreState = plan.restoreState
+                }
+            }
         }
     }
 
@@ -332,15 +364,15 @@ fun App(
                     }
                     when {
                         event.isCtrlPressed && event.key == Key.One -> {
-                            navigateTopTab(Routes.FEED)
+                            navigateTopTab(AppTab.FEED)
                             true
                         }
                         event.isCtrlPressed && event.key == Key.Two -> {
-                            navigateTopTab(Routes.CHATS)
+                            navigateTopTab(AppTab.CHATS)
                             true
                         }
                         event.isCtrlPressed && event.key == Key.Three -> {
-                            navigateTopTab(Routes.SETTINGS)
+                            navigateTopTab(AppTab.SETTINGS)
                             true
                         }
                         event.isCtrlPressed && event.key == Key.F -> {
@@ -359,8 +391,12 @@ fun App(
                                     navController.popBackStack()
                                     true
                                 }
-                                currentRoute == Routes.FEED && feedState.selectedSessionId != null -> {
-                                    feedViewModel.selectSession(null)
+                                currentRoute == Routes.FEED && (
+                                    feedState.selectedSessionId != null ||
+                                        feedState.showPauseSheet ||
+                                        feedState.ruleTargetSession != null
+                                    ) -> {
+                                    feedViewModel.dismissOverlays()
                                     true
                                 }
                                 currentRoute == Routes.CHATS && chatsState.selectedChatId != null -> {
@@ -393,13 +429,16 @@ fun App(
                     restorationChecked = true
                     if (pendingDeepLink.isNullOrBlank() && initialDeepLinkId == null) {
                         if (currentRoute == Routes.FEED && savedTopRoute != Routes.FEED) {
+                            AppTab.fromRoute(savedTopRoute)?.let(appViewModel::selectTab)
                             navController.navigate(savedTopRoute) {
-                                popUpTo(navController.graph.findStartDestination().id) {
+                                popUpTo(initialStartDestination) {
                                     saveState = true
                                 }
                                 launchSingleTop = true
                                 restoreState = true
                             }
+                        } else {
+                            appViewModel.syncTabForRoute(currentRoute)
                         }
                         val detailId = savedDetailChatId
                         if (!detailId.isNullOrBlank()) {
@@ -422,13 +461,16 @@ fun App(
                         Routes.FEED, Routes.SETTINGS -> {
                             savedTopRoute = currentRoute
                             savedDetailChatId = null
+                            appViewModel.syncTabForRoute(currentRoute)
                         }
                         Routes.CHATS -> {
                             savedTopRoute = Routes.CHATS
                             if (!isDualPane) savedDetailChatId = null
+                            appViewModel.syncTabForRoute(Routes.CHATS)
                         }
                         Routes.CONTACT_DETAIL -> {
                             savedTopRoute = Routes.CHATS
+                            appViewModel.syncTabForRoute(Routes.CHATS)
                             val decoded = currentDetailRawId?.let(::decodeRouteParam)
                             if (!decoded.isNullOrBlank()) {
                                 savedDetailChatId = decoded
@@ -438,13 +480,15 @@ fun App(
                 }
 
                 val openChat: (String, ChatSummary?) -> Unit = { id, summary ->
+                    feedViewModel.dismissOverlays()
                     chatsViewModel.selectChat(id)
                     loadChat(id, summary)
                     if (isDualPane) {
-                        navigateTopTab(Routes.CHATS)
+                        navigateTopTab(AppTab.CHATS)
                         savedDetailChatId = id
                     } else {
                         savedDetailChatId = id
+                        appViewModel.selectTab(AppTab.CHATS)
                         navController.navigate(Routes.contactDetail(id))
                     }
                 }
@@ -467,6 +511,8 @@ fun App(
                             onDeleteSession = groupPulseViewModel::deleteSession,
                             onRetry = groupPulseViewModel::reload,
                             onOpenWhatsApp = platform::openWhatsApp,
+                            onCopyText = platform::copyToClipboard,
+                            dismissOverlaysToken = appState.dismissOverlaysToken,
                         )
                     } else {
                         ContactDetailContent(
@@ -484,6 +530,7 @@ fun App(
                             onRetry = contactDetailViewModel::reload,
                             onCopyNumber = platform::copyToClipboard,
                             onOpenWhatsAppChat = { digits -> platform.openUrl("https://wa.me/$digits") },
+                            dismissOverlaysToken = appState.dismissOverlaysToken,
                         )
                     }
                 }
@@ -491,7 +538,7 @@ fun App(
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (showNavigation && !isCompact) {
                         ExpandedNavigationRail(
-                            currentRoute = currentRoute,
+                            selectedTab = appState.selectedTab,
                             onSelectTab = ::navigateTopTab,
                         )
                         VerticalDivider(color = CardOutline, thickness = Dimens.BorderWidth)
@@ -505,7 +552,7 @@ fun App(
                         bottomBar = {
                             if (showNavigation && isCompact && !hideBottomBarInDetail) {
                                 CompactBottomBar(
-                                    currentRoute = currentRoute,
+                                    selectedTab = appState.selectedTab,
                                     onSelectTab = ::navigateTopTab,
                                 )
                             }
@@ -537,10 +584,13 @@ fun App(
                                         screenPadding = screenPadding,
                                         searchFocusRequester = feedSearchFocus,
                                         isEnglish = isEnglish,
+                                        isReconnecting = appState.isReconnecting,
                                         onFilterChange = feedViewModel::setFilter,
                                         onQueryChange = feedViewModel::setQuery,
                                         onClearFilters = feedViewModel::clearFilters,
                                         onSelectSession = feedViewModel::selectSession,
+                                        onShowPauseSheetChange = feedViewModel::setShowPauseSheet,
+                                        onRuleTargetSessionChange = feedViewModel::setRuleTargetSession,
                                         onLoadMore = feedViewModel::loadMore,
                                         onRetry = {
                                             sharedRules.clearError()
@@ -550,6 +600,8 @@ fun App(
                                         onDeleteSession = feedViewModel::deleteSession,
                                         onSetQuickRule = feedViewModel::setQuickRuleForSession,
                                         onClearQuickRule = feedViewModel::clearQuickRuleForSession,
+                                        onMuteSession = feedViewModel::muteSession,
+                                        onUnmuteSession = feedViewModel::unmuteSession,
                                         onToggleQuickVip = feedViewModel::toggleVipForSession,
                                         onOpenContact = { contactId -> openChat(contactId, null) },
                                         onCopyText = platform::copyToClipboard,
@@ -618,6 +670,7 @@ fun App(
                                         platform = platform,
                                         screenPadding = screenPadding,
                                         settingsEnterToken = settingsEnterToken,
+                                        dismissOverlaysToken = appState.dismissOverlaysToken,
                                         onSetDefaultDmMode = rulesViewModel::setDefaultDmMode,
                                         onSetDefaultGroupMode = rulesViewModel::setDefaultGroupMode,
                                         onSetContactRulesApplyInGroups = rulesViewModel::setContactRulesApplyInGroups,
@@ -641,6 +694,9 @@ fun App(
                                         },
                                         onClearFeedback = settingsViewModel::clearFeedback,
                                         onRetry = settingsViewModel::refresh,
+                                        onReconnect = {
+                                            settingsViewModel.reconnect(platform::reconnectCore)
+                                        },
                                     )
                                 }
 
@@ -676,10 +732,9 @@ fun App(
  */
 @Composable
 private fun CompactBottomBar(
-    currentRoute: String?,
-    onSelectTab: (String) -> Unit,
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
 ) {
-    val activeTopRoute = if (currentRoute == Routes.CONTACT_DETAIL) Routes.CHATS else currentRoute
     Surface(
         color = KremaSurface,
         tonalElevation = 0.dp,
@@ -695,9 +750,9 @@ private fun CompactBottomBar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TopTabs.forEach { tab ->
-                    val selected = activeTopRoute == tab.route
-                    val label = stringResource(tab.labelRes)
+                TopTabs.forEach { item ->
+                    val selected = selectedTab == item.tab
+                    val label = stringResource(item.labelRes)
                     val contentColor = if (selected) OnPrimaryContainerBrown else MutedText
 
                     Column(
@@ -705,7 +760,7 @@ private fun CompactBottomBar(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable { onSelectTab(tab.route) },
+                            .clickable { onSelectTab(item.tab) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(Dimens.Space4, Alignment.CenterVertically),
                     ) {
@@ -718,7 +773,7 @@ private fun CompactBottomBar(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = tab.icon,
+                                imageVector = item.icon,
                                 contentDescription = label,
                                 tint = contentColor,
                                 modifier = Modifier.size(Dimens.IconNav),
@@ -741,10 +796,9 @@ private fun CompactBottomBar(
 
 @Composable
 private fun ExpandedNavigationRail(
-    currentRoute: String?,
-    onSelectTab: (String) -> Unit,
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
 ) {
-    val activeTopRoute = if (currentRoute == Routes.CONTACT_DETAIL) Routes.CHATS else currentRoute
     NavigationRail(
         modifier = Modifier
             .width(Dimens.NavRailWidth)
@@ -761,15 +815,15 @@ private fun ExpandedNavigationRail(
             Spacer(modifier = Modifier.height(Dimens.Space16))
         },
     ) {
-        TopTabs.forEach { tab ->
-            val selected = activeTopRoute == tab.route
-            val label = stringResource(tab.labelRes)
+        TopTabs.forEach { item ->
+            val selected = selectedTab == item.tab
+            val label = stringResource(item.labelRes)
             NavigationRailItem(
                 selected = selected,
-                onClick = { onSelectTab(tab.route) },
+                onClick = { onSelectTab(item.tab) },
                 icon = {
                     Icon(
-                        imageVector = tab.icon,
+                        imageVector = item.icon,
                         contentDescription = label,
                         modifier = Modifier.size(Dimens.IconNav),
                     )
@@ -812,7 +866,7 @@ private class UnboundPlatformHooks : PlatformHooks {
     override fun openWhatsApp() = Unit
     override fun openUrl(url: String) = Unit
     override fun copyToClipboard(text: String) = Unit
-    override fun shareText(fileName: String, mime: String, content: String) = Unit
+    override fun shareText(fileName: String, mime: String, content: String): String? = null
     override fun requestNotificationPermission() = Unit
     override fun isIgnoringBatteryOptimizations(): Boolean? = null
     override fun requestIgnoreBatteryOptimizations() = Unit

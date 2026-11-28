@@ -56,6 +56,7 @@ class ChatsViewModel(
     val uiState: StateFlow<ChatsUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var countsJob: Job? = null
     private var searchJob: Job? = null
     private var eventRefreshJob: Job? = null
 
@@ -123,6 +124,7 @@ class ChatsViewModel(
         if (_uiState.value.activeOnly == activeOnly) return
         _uiState.update { it.copy(activeOnly = activeOnly, items = emptyList(), total = 0) }
         loadFirstPage()
+        refreshCounts()
     }
 
     fun setQuery(query: String) {
@@ -145,18 +147,24 @@ class ChatsViewModel(
     }
 
     private fun refreshCounts() {
-        vmScope.launch {
+        val activeOnly = _uiState.value.activeOnly
+        countsJob?.cancel()
+        countsJob = vmScope.launch {
             val people = runCatching {
-                api.chatsList(kind = ChatsSegment.PEOPLE.kind, activeOnly = true, limit = 1, offset = 0).total
+                api.chatsList(kind = ChatsSegment.PEOPLE.kind, activeOnly = activeOnly, limit = 1, offset = 0).total
             }.getOrNull()
             val groups = runCatching {
-                api.chatsList(kind = ChatsSegment.GROUPS.kind, activeOnly = true, limit = 1, offset = 0).total
+                api.chatsList(kind = ChatsSegment.GROUPS.kind, activeOnly = activeOnly, limit = 1, offset = 0).total
             }.getOrNull()
-            _uiState.update {
-                it.copy(
-                    activePeopleCount = people ?: it.activePeopleCount,
-                    activeGroupCount = groups ?: it.activeGroupCount,
-                )
+            _uiState.update { state ->
+                if (state.activeOnly != activeOnly) {
+                    state
+                } else {
+                    state.copy(
+                        activePeopleCount = people ?: state.activePeopleCount,
+                        activeGroupCount = groups ?: state.activeGroupCount,
+                    )
+                }
             }
         }
     }

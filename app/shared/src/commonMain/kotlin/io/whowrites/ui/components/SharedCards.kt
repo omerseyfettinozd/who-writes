@@ -9,18 +9,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +36,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import io.whowrites.util.normalizeDisplayText
 import io.whowrites.model.RuleMode
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_cancel
@@ -287,7 +290,6 @@ fun PrivacyGuideCard(
 ) {
     WwCard(
         modifier = modifier.fillMaxWidth(),
-        borderColor = TarcinBorder.copy(alpha = 0.55f),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -296,7 +298,7 @@ fun PrivacyGuideCard(
             Icon(
                 imageVector = Icons.Rounded.Security,
                 contentDescription = null,
-                tint = TarcinText,
+                tint = KahvePrimary,
                 modifier = Modifier.size(Dimens.IconInline),
             )
             Text(
@@ -402,18 +404,28 @@ fun QuickRuleDialog(
     val allModes = listOf(RuleMode.ALL, RuleMode.GHOST, RuleMode.LOG, RuleMode.OFF)
     val labels = allModes.associateWith { ruleModeShortLabel(it) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = KremaSurface,
-        title = {
-            Text(
-                text = "${stringResource(Res.string.contact_rule_card_title)} · $targetName",
-                style = MaterialTheme.typography.titleLarge,
-                color = EspressoText,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+    val cleanTargetName = normalizeDisplayText(targetName)
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = Shapes.Card,
+            color = KremaSurface,
+            border = BorderStroke(Dimens.BorderWidth, CardOutline),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(Dimens.Space20),
+                verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+            ) {
+                Text(
+                    text = "${stringResource(Res.string.contact_rule_card_title)} · $cleanTargetName",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = EspressoText,
+                    maxLines = 2,
+                )
                 if (!resolved.hasOwnRule) {
                     Text(
                         text = modeSourceNote(resolved.source),
@@ -438,7 +450,8 @@ fun QuickRuleDialog(
                             onResetToDefault()
                             onDismiss()
                         },
-                        contentPadding = PaddingValues(horizontal = Dimens.Space4),
+                        modifier = Modifier.heightIn(min = Dimens.MinTouchTarget),
+                        contentPadding = PaddingValues(horizontal = Dimens.Space4, vertical = Dimens.Space4),
                     ) {
                         Text(
                             text = stringResource(Res.string.mode_reset_default),
@@ -447,26 +460,28 @@ fun QuickRuleDialog(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(text = stringResource(Res.string.action_cancel), color = MutedText)
+                    }
+                    TextButton(
+                        onClick = {
+                            onConfirm(selected)
+                            onDismiss()
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.action_confirm),
+                            color = KahvePrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(selected)
-                    onDismiss()
-                },
-            ) {
-                Text(
-                    text = stringResource(Res.string.action_confirm),
-                    color = KahvePrimary,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(Res.string.action_cancel), color = MutedText)
-            }
-        },
-    )
+        }
+    }
 }

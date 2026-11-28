@@ -48,6 +48,7 @@ import io.whowrites.model.ChatSummary
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_close
 import io.whowrites.shared.resources.chats_active_only
+import io.whowrites.shared.resources.chats_all_summary
 import io.whowrites.shared.resources.chats_chip_groups_count
 import io.whowrites.shared.resources.chats_chip_people_count
 import io.whowrites.shared.resources.chats_empty_active_subtitle
@@ -248,7 +249,7 @@ private fun ChatsListPane(
                     )
                     Text(
                         text = stringResource(
-                            Res.string.chats_summary,
+                            if (uiState.activeOnly) Res.string.chats_summary else Res.string.chats_all_summary,
                             uiState.activePeopleCount,
                             uiState.activeGroupCount,
                         ),

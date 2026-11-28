@@ -34,8 +34,11 @@ fun main(args: Array<String>) {
         val coreClient = remember(daemonLauncher) {
             WebSocketCoreClient(daemonLauncher = daemonLauncher)
         }
-        val platformHooks = remember(daemonLauncher) {
-            DesktopPlatformHooks(daemonLauncher = daemonLauncher)
+        val platformHooks = remember(daemonLauncher, coreClient) {
+            DesktopPlatformHooks(
+                daemonLauncher = daemonLauncher,
+                onReconnect = coreClient::reconnect,
+            )
         }
         val windowIcon = remember { loadWindowIcon() }
         val windowState = rememberWindowState(

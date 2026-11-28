@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -127,15 +128,20 @@ fun FeedScreen(
     screenPadding: Dp,
     searchFocusRequester: FocusRequester,
     isEnglish: Boolean,
+    isReconnecting: Boolean = false,
     onFilterChange: (FeedFilter) -> Unit,
     onQueryChange: (String) -> Unit,
     onClearFilters: () -> Unit,
     onSelectSession: (String?) -> Unit,
+    onShowPauseSheetChange: (Boolean) -> Unit,
+    onRuleTargetSessionChange: (Session?) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onDeleteSession: (String) -> Unit,
     onSetQuickRule: (Session, String) -> Unit,
     onClearQuickRule: (Session) -> Unit,
+    onMuteSession: (Session) -> Unit,
+    onUnmuteSession: (Session) -> Unit,
     onToggleQuickVip: (Session) -> Unit,
     onOpenContact: (String) -> Unit,
     onCopyText: (String) -> Unit,
@@ -145,8 +151,8 @@ fun FeedScreen(
     onResumeNotifications: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showPauseSheet by remember { mutableStateOf(false) }
-    var ruleTargetSession by remember { mutableStateOf<Session?>(null) }
+    val showPauseSheet = uiState.showPauseSheet
+    val ruleTargetSession = uiState.ruleTargetSession
 
     val daySections = remember(uiState.items) { groupFeedSessionsByDay(uiState.items) }
     val selectedRow = remember(daySections, uiState.selectedSessionId) {
@@ -191,9 +197,9 @@ fun FeedScreen(
             isGroupChat = session.isGroup,
         )
         if (resolved.hasOwnRule && resolved.selectedMode == RuleMode.LOG) {
-            onClearQuickRule(targetRuleSession)
+            onUnmuteSession(targetRuleSession)
         } else {
-            onSetQuickRule(targetRuleSession, RuleMode.LOG)
+            onMuteSession(targetRuleSession)
         }
     }
 
@@ -211,6 +217,7 @@ fun FeedScreen(
                 screenPadding = screenPadding,
                 searchFocusRequester = searchFocusRequester,
                 isEnglish = isEnglish,
+                isReconnecting = isReconnecting,
                 onFilterChange = onFilterChange,
                 onQueryChange = onQueryChange,
                 onClearFilters = onClearFilters,
@@ -221,25 +228,26 @@ fun FeedScreen(
                 onSetQuickRule = onSetQuickRule,
                 onClearQuickRule = onClearQuickRule,
                 onToggleQuickVip = onToggleQuickVip,
-                onStatusPillClick = { showPauseSheet = true },
+                onStatusPillClick = { onShowPauseSheetChange(true) },
                 modifier = Modifier
                     .width(Dimens.DualPaneListWidth)
                     .fillMaxHeight(),
             )
             VerticalDivider(color = CardOutline, thickness = Dimens.BorderWidth)
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .background(SutBackground),
             ) {
+                val timelineMaxHeight = (maxHeight * 0.40f).coerceAtLeast(160.dp)
                 if (selectedRow != null) {
                     SessionDetailContent(
                         sessions = selectedRow.sessions,
                         displayTitleOverride = selectedRow.displayTitle,
                         nowMs = uiState.nowMs,
                         onOpenContactHistory = onOpenContact,
-                        onOpenRulePicker = { ruleTargetSession = selectedRow.latestSession },
+                        onOpenRulePicker = { onRuleTargetSessionChange(selectedRow.latestSession) },
                         onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
                         onClose = { onSelectSession(null) },
                         onCopyText = onCopyText,
@@ -247,6 +255,7 @@ fun FeedScreen(
                         isMuted = isSelectedMuted,
                         onToggleMute = { toggleMuteFor(selectedRow.latestSession) },
                         isEnglish = isEnglish,
+                        timelineMaxHeight = timelineMaxHeight,
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                     )
                 } else if (selectedLiveOnly != null) {
@@ -254,7 +263,7 @@ fun FeedScreen(
                         sessions = listOf(selectedLiveOnly),
                         nowMs = uiState.nowMs,
                         onOpenContactHistory = onOpenContact,
-                        onOpenRulePicker = { ruleTargetSession = selectedLiveOnly },
+                        onOpenRulePicker = { onRuleTargetSessionChange(selectedLiveOnly) },
                         onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
                         onClose = { onSelectSession(null) },
                         onCopyText = onCopyText,
@@ -262,6 +271,7 @@ fun FeedScreen(
                         isMuted = isSelectedMuted,
                         onToggleMute = { toggleMuteFor(selectedLiveOnly) },
                         isEnglish = isEnglish,
+                        timelineMaxHeight = timelineMaxHeight,
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                     )
                 } else {
@@ -286,6 +296,7 @@ fun FeedScreen(
             screenPadding = screenPadding,
             searchFocusRequester = searchFocusRequester,
             isEnglish = isEnglish,
+            isReconnecting = isReconnecting,
             onFilterChange = onFilterChange,
             onQueryChange = onQueryChange,
             onClearFilters = onClearFilters,
@@ -296,7 +307,7 @@ fun FeedScreen(
             onSetQuickRule = onSetQuickRule,
             onClearQuickRule = onClearQuickRule,
             onToggleQuickVip = onToggleQuickVip,
-            onStatusPillClick = { showPauseSheet = true },
+            onStatusPillClick = { onShowPauseSheetChange(true) },
             modifier = modifier.fillMaxSize(),
         )
 
@@ -308,7 +319,7 @@ fun FeedScreen(
                 isMuted = isSelectedMuted,
                 onDismiss = { onSelectSession(null) },
                 onOpenContactHistory = onOpenContact,
-                onOpenRulePicker = { ruleTargetSession = selectedRow.latestSession },
+                onOpenRulePicker = { onRuleTargetSessionChange(selectedRow.latestSession) },
                 onToggleMute = { toggleMuteFor(selectedRow.latestSession) },
                 onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
                 onCopyText = onCopyText,
@@ -321,7 +332,7 @@ fun FeedScreen(
                 isEnglish = isEnglish,
                 onDismiss = { onSelectSession(null) },
                 onOpenContactHistory = onOpenContact,
-                onOpenRulePicker = { ruleTargetSession = selectedLiveOnly },
+                onOpenRulePicker = { onRuleTargetSessionChange(selectedLiveOnly) },
                 onDeleteSession = onDeleteSession,
                 onCopyText = onCopyText,
                 onOpenWhatsApp = onOpenWhatsAppChat,
@@ -334,7 +345,7 @@ fun FeedScreen(
     if (showPauseSheet) {
         val pauseSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { showPauseSheet = false },
+            onDismissRequest = { onShowPauseSheetChange(false) },
             sheetState = pauseSheetState,
             containerColor = KremaSurface,
             shape = Shapes.SheetTop,
@@ -345,15 +356,15 @@ fun FeedScreen(
                 isEnglish = isEnglish,
                 onPauseFor = {
                     onPauseFor(it)
-                    showPauseSheet = false
+                    onShowPauseSheetChange(false)
                 },
                 onPauseUntilTomorrow = {
                     onPauseUntilTomorrow()
-                    showPauseSheet = false
+                    onShowPauseSheetChange(false)
                 },
                 onResume = {
                     onResumeNotifications()
-                    showPauseSheet = false
+                    onShowPauseSheetChange(false)
                 },
             )
         }
@@ -378,7 +389,7 @@ fun FeedScreen(
             resolved = resolved,
             onConfirm = { mode -> onSetQuickRule(targetRuleSession, mode) },
             onResetToDefault = { onClearQuickRule(targetRuleSession) },
-            onDismiss = { ruleTargetSession = null },
+            onDismiss = { onRuleTargetSessionChange(null) },
         )
     }
 }
@@ -397,6 +408,7 @@ private fun FeedListPane(
     screenPadding: Dp,
     searchFocusRequester: FocusRequester,
     isEnglish: Boolean,
+    isReconnecting: Boolean,
     onFilterChange: (FeedFilter) -> Unit,
     onQueryChange: (String) -> Unit,
     onClearFilters: () -> Unit,
@@ -465,6 +477,7 @@ private fun FeedListPane(
                             connection = connection,
                             status = status,
                             isPaused = isPaused,
+                            isReconnecting = isReconnecting,
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MutedText,
@@ -477,6 +490,7 @@ private fun FeedListPane(
                     isPaused = isPaused,
                     remainingPauseMs = remainingPauseMs,
                     isEnglish = isEnglish,
+                    isReconnecting = isReconnecting,
                     onPausedClick = onStatusPillClick,
                 )
             }
@@ -519,9 +533,9 @@ private fun FeedListPane(
 
             Spacer(modifier = Modifier.height(Dimens.Space10))
 
-            // Filter chips ("Canlı" only when someone is typing or currently selected)
+            // Filter chips ("Canlı" only while live sessions exist; "Gruplar" included)
             val visibleFilters = FeedFilter.entries.filter {
-                it != FeedFilter.LIVE || uiState.liveSessions.isNotEmpty() || uiState.filter == FeedFilter.LIVE
+                it != FeedFilter.LIVE || uiState.liveSessions.isNotEmpty()
             }
             FilterChipRow(
                 items = visibleFilters,
@@ -704,12 +718,14 @@ private fun feedStatusSubtitle(
     connection: ClientConnection,
     status: Status,
     isPaused: Boolean,
+    isReconnecting: Boolean = false,
 ): String = when {
     isPaused -> stringResource(Res.string.feed_subtitle_paused)
-    connection is ClientConnection.Failed -> stringResource(Res.string.feed_subtitle_disconnected)
-    connection is ClientConnection.Connecting ||
+    isReconnecting ||
+        connection is ClientConnection.Connecting ||
         status.conn == ConnState.CONNECTING ||
         status.conn == ConnState.PAIRING -> stringResource(Res.string.feed_subtitle_connecting)
+    connection is ClientConnection.Failed -> stringResource(Res.string.feed_subtitle_disconnected)
     status.conn == ConnState.CONNECTED -> stringResource(Res.string.feed_subtitle_listening)
     else -> stringResource(Res.string.feed_subtitle_disconnected)
 }
@@ -721,6 +737,7 @@ private fun ConnectionHeaderPill(
     isPaused: Boolean,
     remainingPauseMs: Long,
     isEnglish: Boolean,
+    isReconnecting: Boolean = false,
     onPausedClick: () -> Unit,
 ) {
     when {
@@ -733,21 +750,22 @@ private fun ConnectionHeaderPill(
                 onClick = onPausedClick,
             )
         }
-        connection is ClientConnection.Failed -> {
-            StatusPill(
-                text = stringResource(Res.string.status_disconnected),
-                contentColor = WwColors.ErrorFg,
-                containerColor = WwColors.ErrorBg,
-                borderColor = WwColors.ErrorStroke,
-            )
-        }
-        connection is ClientConnection.Connecting ||
+        isReconnecting ||
+            connection is ClientConnection.Connecting ||
             status.conn == ConnState.CONNECTING ||
             status.conn == ConnState.PAIRING -> {
             StatusPill(
                 text = stringResource(Res.string.status_connecting),
                 contentColor = WwColors.ConnectingFg,
                 containerColor = WwColors.ConnectingBg,
+            )
+        }
+        connection is ClientConnection.Failed -> {
+            StatusPill(
+                text = stringResource(Res.string.status_disconnected),
+                contentColor = WwColors.ErrorFg,
+                containerColor = WwColors.ErrorBg,
+                borderColor = WwColors.ErrorStroke,
             )
         }
         status.conn == ConnState.CONNECTED -> {

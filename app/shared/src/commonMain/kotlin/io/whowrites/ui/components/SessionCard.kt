@@ -15,12 +15,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -58,20 +59,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.whowrites.model.RuleMode
@@ -85,20 +86,20 @@ import io.whowrites.shared.resources.action_copied
 import io.whowrites.shared.resources.action_delete
 import io.whowrites.shared.resources.detail_bubble_ghost_audio_label
 import io.whowrites.shared.resources.detail_bubble_ghost_label
-import io.whowrites.shared.resources.feed_detail_action_copy
+import io.whowrites.shared.resources.detail_copy_name
+import io.whowrites.shared.resources.detail_copy_number
 import io.whowrites.shared.resources.feed_detail_action_rule
 import io.whowrites.shared.resources.feed_detail_action_whatsapp
 import io.whowrites.shared.resources.feed_detail_delete
 import io.whowrites.shared.resources.feed_detail_delete_message
 import io.whowrites.shared.resources.feed_detail_delete_records
 import io.whowrites.shared.resources.feed_detail_delete_records_message
+import io.whowrites.shared.resources.feed_detail_delete_records_title
 import io.whowrites.shared.resources.feed_detail_delete_title
 import io.whowrites.shared.resources.feed_detail_header_meta
 import io.whowrites.shared.resources.feed_detail_mute_group
 import io.whowrites.shared.resources.feed_detail_mute_person
-import io.whowrites.shared.resources.feed_detail_ongoing
 import io.whowrites.shared.resources.feed_detail_open_all_history
-import io.whowrites.shared.resources.feed_signals_count
 import io.whowrites.shared.resources.feed_detail_unmute
 import io.whowrites.shared.resources.feed_recorded_duration
 import io.whowrites.shared.resources.feed_row_count_other
@@ -125,7 +126,6 @@ import io.whowrites.ui.theme.SecondaryButtonBg
 import io.whowrites.ui.theme.SecondaryText
 import io.whowrites.ui.theme.SectionHeaderColor
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.SubtleHintText
 import io.whowrites.ui.theme.SutBackground
 import io.whowrites.ui.theme.TarcinBodyText
 import io.whowrites.ui.theme.TarcinBorder
@@ -136,13 +136,12 @@ import io.whowrites.ui.theme.avatarPaletteForName
 import io.whowrites.util.FeedDailyRow
 import io.whowrites.util.dayKey
 import io.whowrites.util.formatClockTime
-import io.whowrites.util.formatClockTimeWithSeconds
 import io.whowrites.util.formatDayPill
 import io.whowrites.util.formatDuration
 import io.whowrites.util.liveDurationMs
+import io.whowrites.util.normalizeDisplayText
+import io.whowrites.util.phoneDigitsFromJid
 import io.whowrites.util.senderDisplayName
-import io.whowrites.util.stripJidDomain
-import io.whowrites.util.whatsAppDigits
 import io.whowrites.viewmodel.ResolvedRuleMode
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
@@ -237,7 +236,10 @@ fun FeedDailyRowItem(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuAnchorOffset by remember { mutableStateOf<Offset?>(null) }
+    var rowWidthPx by remember { mutableStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val displayTitle = normalizeDisplayText(row.displayTitle)
 
     val latest = row.latestSession
     val bgColor = when {
@@ -296,35 +298,38 @@ fun FeedDailyRowItem(
         }
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { rowWidthPx = it.width },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = Dimens.MinListRowHeight)
                 .background(bgColor)
                 .hoverable(interactionSource)
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                menuExpanded = true
-                            }
-                        }
-                    }
-                }
+                .contextMenuPointerTrigger(
+                    onPressPosition = { menuAnchorOffset = it },
+                    onSecondaryClick = { menuExpanded = true },
+                )
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
                     onLongClick = { menuExpanded = true },
                 )
-                .padding(horizontal = Dimens.RowHorizontalPadding, vertical = Dimens.Space14),
+                .padding(
+                    start = Dimens.RowHorizontalPadding,
+                    end = 14.dp,
+                    top = Dimens.Space14,
+                    bottom = Dimens.Space14,
+                ),
             horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
             Avatar(
-                name = row.displayTitle,
+                name = displayTitle,
                 size = Dimens.AvatarRow,
                 isGroup = row.isGroup,
             )
@@ -334,51 +339,61 @@ fun FeedDailyRowItem(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    Text(
+                        text = displayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = EspressoText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier.widthIn(min = 44.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        if (row.isLive) {
+                            TypingDots(color = KahvePrimary)
+                        } else {
+                            Text(
+                                text = formatClockTime(latest.startedAt),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText,
+                                maxLines = 1,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
                 ) {
-                    Text(
-                        text = row.displayTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = EspressoText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (row.isGroup) {
-                        GroupTagPill()
-                    }
                     SessionStateBadge(
                         state = latest.state,
                         media = latest.media,
                         showLiveDots = false,
                     )
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (row.isLive) {
-                        TypingDots(color = KahvePrimary)
-                    } else {
-                        Text(
-                            text = formatClockTime(latest.startedAt),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedText,
-                            maxLines = 1,
-                        )
-                    }
+                    Text(
+                        text = summaryLine,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-
-                Text(
-                    text = summaryLine,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
 
-        DropdownMenu(
+        AnchoredDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            containerColor = KremaSurface,
+            anchorOffset = menuAnchorOffset,
+            containerWidthPx = rowWidthPx,
         ) {
             RuleQuickMenuItems(
                 resolved = resolvedRule,
@@ -418,7 +433,13 @@ fun FeedDailyRowItem(
 
     if (confirmDelete) {
         ConfirmActionDialog(
-            title = stringResource(Res.string.feed_detail_delete_title),
+            title = stringResource(
+                if (row.totalCount > 1) {
+                    Res.string.feed_detail_delete_records_title
+                } else {
+                    Res.string.feed_detail_delete_title
+                },
+            ),
             message = if (row.totalCount > 1) {
                 stringResource(Res.string.feed_detail_delete_records_message, row.totalCount)
             } else {
@@ -456,6 +477,8 @@ fun SessionBubbleCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuAnchorOffset by remember { mutableStateOf<Offset?>(null) }
+    var bubbleWidthPx by remember { mutableStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
 
     val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
@@ -477,7 +500,8 @@ fun SessionBubbleCard(
     Box(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
-                .widthIn(max = 360.dp)
+                .fillMaxWidth(0.86f)
+                .onSizeChanged { bubbleWidthPx = it.width }
                 .clip(bubbleShape)
                 .background(containerColor)
                 .drawBehind {
@@ -505,17 +529,11 @@ fun SessionBubbleCard(
                     }
                 }
                 .hoverable(interactionSource)
-                .pointerInput(onDelete != null) {
-                    if (onDelete == null) return@pointerInput
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                menuExpanded = true
-                            }
-                        }
-                    }
-                }
+                .contextMenuPointerTrigger(
+                    enabled = onDelete != null,
+                    onPressPosition = { menuAnchorOffset = it },
+                    onSecondaryClick = { menuExpanded = true },
+                )
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -609,10 +627,11 @@ fun SessionBubbleCard(
         }
 
         if (onDelete != null) {
-            DropdownMenu(
+            AnchoredDropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                containerColor = KremaSurface,
+                anchorOffset = menuAnchorOffset,
+                containerWidthPx = bubbleWidthPx,
             ) {
                 DropdownMenuItem(
                     text = { Text(text = stringResource(Res.string.feed_detail_delete), color = ErrorRed) },
@@ -646,13 +665,17 @@ fun SessionBubbleCard(
 }
 
 @Composable
-fun sessionReasonLabel(reason: String): String = when (reason) {
+fun sessionReasonOrNull(reason: String): String? = when (reason) {
     SessionReason.PAUSED -> stringResource(Res.string.reason_paused)
     SessionReason.TIMEOUT -> stringResource(Res.string.reason_timeout)
     SessionReason.DISCONNECT -> stringResource(Res.string.reason_disconnect)
     SessionReason.LATE_MESSAGE -> stringResource(Res.string.reason_late_message)
-    else -> stringResource(Res.string.reason_none)
+    else -> null
 }
+
+@Composable
+fun sessionReasonLabel(reason: String): String =
+    sessionReasonOrNull(reason) ?: stringResource(Res.string.reason_none)
 
 /**
  * Shared bottom-sheet wrapper for single-session details (Contact Detail & Group Pulse).
@@ -679,28 +702,36 @@ fun SessionDetailBottomSheet(
         containerColor = KremaSurface,
         shape = Shapes.SheetTop,
     ) {
-        SessionDetailContent(
-            sessions = listOf(session),
-            nowMs = nowMs,
-            onOpenContactHistory = onOpenContactHistory?.let { open ->
-                { contactId ->
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val timelineMaxHeight = if (maxHeight < 2000.dp) {
+                (maxHeight * 0.40f).coerceAtLeast(140.dp)
+            } else {
+                280.dp
+            }
+            SessionDetailContent(
+                sessions = listOf(session),
+                nowMs = nowMs,
+                onOpenContactHistory = onOpenContactHistory?.let { open ->
+                    { contactId ->
+                        onDismiss()
+                        open(contactId)
+                    }
+                },
+                onOpenRulePicker = onOpenRulePicker,
+                onDeleteSessions = { ids ->
+                    ids.forEach(onDeleteSession)
                     onDismiss()
-                    open(contactId)
-                }
-            },
-            onOpenRulePicker = onOpenRulePicker,
-            onDeleteSessions = { ids ->
-                ids.forEach(onDeleteSession)
-                onDismiss()
-            },
-            onClose = onDismiss,
-            onCopyText = onCopyText,
-            onOpenWhatsApp = onOpenWhatsApp,
-            isMuted = isMuted,
-            onToggleMute = onToggleMute,
-            isEnglish = isEnglish,
-            modifier = Modifier.verticalScroll(rememberScrollState()),
-        )
+                },
+                onClose = onDismiss,
+                onCopyText = onCopyText,
+                onOpenWhatsApp = onOpenWhatsApp,
+                isMuted = isMuted,
+                onToggleMute = onToggleMute,
+                isEnglish = isEnglish,
+                timelineMaxHeight = timelineMaxHeight,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        }
     }
 }
 
@@ -729,34 +760,42 @@ fun FeedDayDetailBottomSheet(
         containerColor = KremaSurface,
         shape = Shapes.SheetTop,
     ) {
-        SessionDetailContent(
-            sessions = row.sessions,
-            displayTitleOverride = row.displayTitle,
-            nowMs = nowMs,
-            onOpenContactHistory = { targetId ->
-                onDismiss()
-                onOpenContactHistory(targetId)
-            },
-            onOpenRulePicker = onOpenRulePicker,
-            onDeleteSessions = { ids ->
-                onDeleteSessions(ids)
-                onDismiss()
-            },
-            onClose = onDismiss,
-            onCopyText = onCopyText,
-            onOpenWhatsApp = onOpenWhatsApp,
-            isMuted = isMuted,
-            onToggleMute = onToggleMute,
-            isEnglish = isEnglish,
-            modifier = Modifier.verticalScroll(rememberScrollState()),
-        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val timelineMaxHeight = if (maxHeight < 2000.dp) {
+                (maxHeight * 0.40f).coerceAtLeast(140.dp)
+            } else {
+                280.dp
+            }
+            SessionDetailContent(
+                sessions = row.sessions,
+                displayTitleOverride = row.displayTitle,
+                nowMs = nowMs,
+                onOpenContactHistory = { targetId ->
+                    onDismiss()
+                    onOpenContactHistory(targetId)
+                },
+                onOpenRulePicker = onOpenRulePicker,
+                onDeleteSessions = { ids ->
+                    onDeleteSessions(ids)
+                    onDismiss()
+                },
+                onClose = onDismiss,
+                onCopyText = onCopyText,
+                onOpenWhatsApp = onOpenWhatsApp,
+                isMuted = isMuted,
+                onToggleMute = onToggleMute,
+                isEnglish = isEnglish,
+                timelineMaxHeight = timelineMaxHeight,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        }
     }
 }
 
 /**
  * NR Detay content (`Detay.dc.html` + §K3): avatar header + close, Sut-background timeline box
  * of sessions, full-width "Tüm geçmişi aç" CTA, 3-column square action buttons (Copy / WhatsApp /
- * Rule), grouped Mute + Delete list card, and subtle technical footer.
+ * Rule), and grouped Mute + Delete list card.
  */
 @Composable
 fun SessionDetailContent(
@@ -772,6 +811,7 @@ fun SessionDetailContent(
     onToggleMute: (() -> Unit)? = null,
     displayTitleOverride: String? = null,
     isEnglish: Boolean = false,
+    timelineMaxHeight: Dp = 280.dp,
     modifier: Modifier = Modifier,
 ) {
     val primary = sessions.firstOrNull() ?: return
@@ -785,11 +825,12 @@ fun SessionDetailContent(
         }
     }
 
-    val title = displayTitleOverride ?: if (primary.isGroup) {
+    val rawTitle = displayTitleOverride ?: if (primary.isGroup) {
         primary.chatName.ifBlank { primary.chatTitle.orEmpty() }.ifBlank { primary.senderDisplayName() }
     } else {
         primary.senderDisplayName()
     }
+    val title = normalizeDisplayText(rawTitle)
     val today = remember(nowMs) { dayKey(nowMs) }
     val dayLabel = formatDayPill(dayKey(primary.startedAt), today, isEnglish = isEnglish)
     val clockLabel = formatClockTime(primary.startedAt)
@@ -799,13 +840,19 @@ fun SessionDetailContent(
         sessions.size,
     )
     val targetChatId = if (primary.isGroup) primary.chatId else primary.senderId
-    val digits = if (primary.isGroup) null else whatsAppDigits(stripJidDomain(primary.senderId))
-    val copyPayload = digits?.let { "+$it" } ?: title
+    val digits = if (primary.isGroup) null else phoneDigitsFromJid(primary.senderId)
+    val copyPayload = when {
+        primary.isGroup -> title
+        digits != null -> "+$digits"
+        else -> null
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.Space20, vertical = Dimens.Space12),
+            .navigationBarsPadding()
+            .padding(horizontal = Dimens.Space20)
+            .padding(top = Dimens.Space12, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space16),
     ) {
         // Header row (`Detay.dc.html` lines 32-44)
@@ -823,7 +870,7 @@ fun SessionDetailContent(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     color = EspressoText,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -853,16 +900,21 @@ fun SessionDetailContent(
             }
         }
 
-        // Sut-background timeline box (`Detay.dc.html` lines 46-55)
+        // Sut-background timeline box (`Detay.dc.html` lines 46-55), capped at 40% height with inner scroll
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = timelineMaxHeight),
             color = SutBackground,
             shape = Shapes.TimelineBox,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
             Column(
-                modifier = Modifier.padding(Dimens.Space12),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(Dimens.Space12),
                 verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
             ) {
                 sessions.forEach { s ->
@@ -889,11 +941,15 @@ fun SessionDetailContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
         ) {
-            if (onCopyText != null) {
+            if (onCopyText != null && copyPayload != null) {
                 SquareActionButton(
                     icon = if (copiedFeedback) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                     label = stringResource(
-                        if (copiedFeedback) Res.string.action_copied else Res.string.feed_detail_action_copy,
+                        when {
+                            copiedFeedback -> Res.string.action_copied
+                            primary.isGroup -> Res.string.detail_copy_name
+                            else -> Res.string.detail_copy_number
+                        },
                     ),
                     onClick = {
                         onCopyText(copyPayload)
@@ -992,29 +1048,17 @@ fun SessionDetailContent(
                 }
             }
         }
-
-        // Technical metadata footer (`Detay.dc.html` line 83)
-        val reason = sessionReasonLabel(primary.reason)
-        val signalStr = stringResource(Res.string.feed_signals_count, primary.signals)
-        val timeWindow = buildString {
-            append(formatClockTimeWithSeconds(primary.startedAt))
-            append(" → ")
-            append(primary.endedAt?.let { formatClockTimeWithSeconds(it) } ?: stringResource(Res.string.feed_detail_ongoing))
-        }
-        Text(
-            text = "$timeWindow · $signalStr · $reason",
-            fontSize = 12.sp,
-            color = SubtleHintText,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(modifier = Modifier.height(Dimens.Space4))
     }
 
     if (confirmDelete) {
         ConfirmActionDialog(
-            title = stringResource(Res.string.feed_detail_delete_title),
+            title = stringResource(
+                if (sessions.size > 1) {
+                    Res.string.feed_detail_delete_records_title
+                } else {
+                    Res.string.feed_detail_delete_title
+                },
+            ),
             message = if (sessions.size > 1) {
                 stringResource(Res.string.feed_detail_delete_records_message, sessions.size)
             } else {
@@ -1037,13 +1081,18 @@ private fun TimelineSessionBubble(
 ) {
     val isAbandoned = session.state == SessionState.ABANDONED
     val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
-    val durationLabel = if (session.media == SessionMedia.AUDIO) {
-        stringResource(Res.string.feed_recorded_duration, durationText)
-    } else {
-        stringResource(Res.string.feed_typed_duration, durationText)
+    val reasonText = sessionReasonOrNull(session.reason)
+    val senderName = session.senderDisplayName()
+    val senderColor = avatarPaletteForName(senderName).content
+    val summaryText = buildString {
+        append(formatClockTime(session.startedAt))
+        append(" · ")
+        append(durationText)
+        if (!reasonText.isNullOrBlank()) {
+            append(" · ")
+            append(reasonText)
+        }
     }
-    val reasonText = sessionReasonLabel(session.reason)
-    val signalsText = stringResource(Res.string.feed_signals_count, session.signals)
 
     Box(
         modifier = Modifier
@@ -1072,6 +1121,16 @@ private fun TimelineSessionBubble(
             .padding(horizontal = Dimens.Space14, vertical = Dimens.Space10),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (showSender) {
+                Text(
+                    text = senderName,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = senderColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1082,39 +1141,16 @@ private fun TimelineSessionBubble(
                     media = session.media,
                     showLiveDots = false,
                 )
-                Text(
-                    text = durationLabel,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isAbandoned) TarcinBodyText else EspressoText,
-                    modifier = Modifier.weight(1f),
-                )
+                Spacer(modifier = Modifier.weight(1f))
                 if (session.isOpen) {
                     TypingDots(color = KahvePrimary)
-                } else {
-                    Text(
-                        text = formatClockTime(session.startedAt),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isAbandoned) TarcinDark else MutedText,
-                    )
-                }
-            }
-            val metaLine = buildString {
-                if (showSender) {
-                    append(session.senderDisplayName())
-                    append(" · ")
-                }
-                append(signalsText)
-                if (reasonText != "—") {
-                    append(" · ")
-                    append(reasonText)
                 }
             }
             Text(
-                text = metaLine,
-                fontSize = 12.sp,
-                color = if (isAbandoned) TarcinDark else MutedText,
-                maxLines = 1,
+                text = summaryText,
+                fontSize = 13.sp,
+                color = if (isAbandoned) TarcinBodyText else MutedText,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -1189,9 +1225,10 @@ private fun SquareActionButton(
             Text(
                 text = label,
                 fontSize = 13.sp,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = EspressoText,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )

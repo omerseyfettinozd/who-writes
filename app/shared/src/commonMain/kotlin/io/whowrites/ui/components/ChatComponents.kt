@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,16 +56,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +88,7 @@ import io.whowrites.shared.resources.chat_verb_other
 import io.whowrites.shared.resources.chat_verb_sent
 import io.whowrites.shared.resources.contact_vip_cd
 import io.whowrites.shared.resources.detail_copied
+import io.whowrites.shared.resources.detail_copy_name
 import io.whowrites.shared.resources.detail_copy_number
 import io.whowrites.shared.resources.detail_open_whatsapp
 import io.whowrites.shared.resources.detail_unsaved_cd
@@ -130,6 +129,7 @@ import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.formatChatTime
 import io.whowrites.util.formatDuration
 import io.whowrites.util.formatRemainingPause
+import io.whowrites.util.normalizeDisplayText
 import io.whowrites.util.senderDisplayName
 import io.whowrites.util.uppercaseLocalized
 import io.whowrites.viewmodel.ResolvedRuleMode
@@ -170,7 +170,7 @@ fun ColumnScope.RuleQuickMenuItems(
         DropdownMenuItem(
             text = {
                 Text(
-                    text = ruleModeLabel(m),
+                    text = ruleModeShortLabel(m),
                     color = if (current) KahvePrimary else EspressoText,
                     fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                 )
@@ -230,7 +230,7 @@ fun ColumnScope.RuleQuickMenuItems(
  * last activity line, and right-aligned badges ("2 yazıp sildi" Tarcin, audio count Cay, total
  * session count Kurabiye pill, and optional ModePill). Long-press / right-click opens quick mode menu.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatCard(
     chat: ChatSummary,
@@ -247,6 +247,8 @@ fun ChatCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
+    var menuAnchorOffset by remember { mutableStateOf<Offset?>(null) }
+    var rowWidthPx by remember { mutableStateOf(0) }
 
     val lastAt = chat.lastActivityAt
     val hasActivity = lastAt != null && lastAt > 0L
@@ -269,7 +271,7 @@ fun ChatCard(
     val lastLine: String? = if (!hasActivity) {
         null
     } else if (chat.isGroup) {
-        val sender = chat.lastSenderTitle.orEmpty()
+        val sender = normalizeDisplayText(chat.lastSenderTitle.orEmpty())
         if (sender.isBlank()) {
             stringResource(Res.string.chat_last_state, stateLabel)
         } else {
@@ -284,167 +286,188 @@ fun ChatCard(
     val mode = if (resolved.hasOwnRule) resolved.selectedMode else chat.mode?.takeIf { it.isNotBlank() }
     val isVip = if (resolved.hasOwnRule) resolved.vip else chat.vip
 
+    val displayTitle = normalizeDisplayText(chat.title)
+    val subtitleText = normalizeDisplayText(lastLine ?: chat.subtitle)
+    val hasBadges = chat.audio > 0 || chat.ghost > 0 || chat.total > 0 || mode != null
+
     val rowBg = when {
         selected -> LatteSurfaceVariant.copy(alpha = 0.7f)
         isHovered -> LatteSurfaceVariant.copy(alpha = 0.45f)
         else -> Color.Transparent
     }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onSizeChanged { rowWidthPx = it.width },
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = Dimens.MinListRowHeight)
                 .background(rowBg)
                 .hoverable(interactionSource)
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                menuExpanded = true
-                            }
-                        }
-                    }
-                }
+                .contextMenuPointerTrigger(
+                    onPressPosition = { menuAnchorOffset = it },
+                    onSecondaryClick = { menuExpanded = true },
+                )
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
                     onLongClick = { menuExpanded = true },
                 )
-                .padding(horizontal = Dimens.RowHorizontalPadding, vertical = Dimens.RowVerticalPadding),
+                .padding(
+                    start = Dimens.RowHorizontalPadding,
+                    end = 14.dp,
+                    top = Dimens.RowVerticalPadding,
+                    bottom = Dimens.RowVerticalPadding,
+                ),
             horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
-            Avatar(name = chat.title, size = Dimens.AvatarChats, isGroup = chat.isGroup)
+            Avatar(name = displayTitle, size = Dimens.AvatarChats, isGroup = chat.isGroup)
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
                 ) {
-                    Text(
-                        text = chat.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = EspressoText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (chat.isGroup) {
-                        GroupTagPill()
-                    }
-                    if (isVip) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = stringResource(Res.string.contact_vip_cd),
-                            tint = TarcinText,
-                            modifier = Modifier.size(Dimens.IconVip),
-                        )
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (lastAt != null && lastAt > 0L) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
+                    ) {
                         Text(
-                            text = formatChatTime(lastAt, nowMs, isEnglish = isEnglish),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedText,
-                            maxLines = 1,
+                            text = displayTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = EspressoText,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (isVip) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = stringResource(Res.string.contact_vip_cd),
+                                tint = TarcinText,
+                                modifier = Modifier.size(Dimens.IconVip),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.widthIn(min = 44.dp),
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        if (lastAt != null && lastAt > 0L) {
+                            Text(
+                                text = formatChatTime(lastAt, nowMs, isEnglish = isEnglish),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText,
+                                maxLines = 1,
+                                textAlign = TextAlign.End,
+                            )
+                        }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
-                ) {
+                if (subtitleText.isNotBlank()) {
                     Text(
-                        text = lastLine ?: chat.subtitle,
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (lastLine != null) stateTextColor(chat.lastState) else MutedText,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                }
 
-                    if (chat.audio > 0) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = null,
-                                tint = CayMedia,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = chat.audio.toString(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CayMedia,
-                            )
-                        }
-                    }
-
-                    if (chat.ghost > 0) {
-                        Surface(
-                            color = TarcinContainer,
-                            shape = Shapes.Badge,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.chat_badge_ghost, chat.ghost),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = TarcinDark,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-
-                    if (chat.total > 0) {
-                        Surface(
-                            color = KurabiyeContainer,
-                            shape = CircleShape,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .widthIn(min = 24.dp)
-                                    .height(22.dp)
-                                    .padding(horizontal = 7.dp),
-                                contentAlignment = Alignment.Center,
+                if (hasBadges) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
+                    ) {
+                        if (chat.audio > 0) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.align(Alignment.CenterVertically),
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = null,
+                                    tint = CayMedia,
+                                    modifier = Modifier.size(13.dp),
+                                )
                                 Text(
-                                    text = chat.total.toString(),
+                                    text = chat.audio.toString(),
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = OnPrimaryContainerBrown,
-                                    maxLines = 1,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CayMedia,
                                 )
                             }
                         }
-                    }
 
-                    if (mode != null) {
-                        ModePill(mode = mode, short = true)
+                        if (chat.ghost > 0) {
+                            Surface(
+                                color = TarcinContainer,
+                                shape = Shapes.Badge,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                            ) {
+                                Text(
+                                    text = stringResource(Res.string.chat_badge_ghost, chat.ghost),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = TarcinDark,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+
+                        if (chat.total > 0) {
+                            Surface(
+                                color = KurabiyeContainer,
+                                shape = CircleShape,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(min = 24.dp)
+                                        .height(22.dp)
+                                        .padding(horizontal = 7.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = chat.total.toString(),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = OnPrimaryContainerBrown,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (mode != null) {
+                            ModePill(mode = mode, short = true)
+                        }
                     }
                 }
             }
         }
 
-        DropdownMenu(
+        AnchoredDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            containerColor = KremaSurface,
+            anchorOffset = menuAnchorOffset,
+            containerWidthPx = rowWidthPx,
         ) {
             RuleQuickMenuItems(
                 resolved = resolved,
@@ -481,6 +504,9 @@ fun ChatDetailTopBar(
             copied = false
         }
     }
+    val displayTitle = normalizeDisplayText(title)
+    val displaySubtitle = normalizeDisplayText(subtitle)
+
     Column(modifier = modifier.fillMaxWidth().background(KremaSurface)) {
         Row(
             modifier = Modifier
@@ -506,37 +532,55 @@ fun ChatDetailTopBar(
                     )
                 }
             }
-            Avatar(name = title, size = Dimens.AvatarSmall, isGroup = isGroup)
+            Avatar(name = displayTitle, size = Dimens.AvatarSmall, isGroup = isGroup)
             Spacer(modifier = Modifier.width(Dimens.Space10))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                    text = displayTitle,
+                    style = MaterialTheme.typography.titleLarge,
                     color = EspressoText,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (subtitle.isNotBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
+                if (showUnsavedIcon) {
+                    Surface(
+                        color = LatteSurfaceVariant,
+                        shape = Shapes.Pill,
+                        border = BorderStroke(Dimens.BorderWidth, CardOutline),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                     ) {
-                        if (showUnsavedIcon) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.PersonOff,
-                                contentDescription = stringResource(Res.string.detail_unsaved_cd),
-                                tint = TarcinText,
-                                modifier = Modifier.size(Dimens.IconVip),
+                                contentDescription = null,
+                                tint = MutedText,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = stringResource(Res.string.detail_unsaved_cd),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedText,
+                                maxLines = 1,
                             )
                         }
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
+                }
+                if (displaySubtitle.isNotBlank()) {
+                    Text(
+                        text = displaySubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (onCopyNumber != null) {
@@ -550,7 +594,11 @@ fun ChatDetailTopBar(
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                         contentDescription = stringResource(
-                            if (copied) Res.string.detail_copied else Res.string.detail_copy_number,
+                            when {
+                                copied -> Res.string.detail_copied
+                                isGroup -> Res.string.detail_copy_name
+                                else -> Res.string.detail_copy_number
+                            },
                         ),
                         tint = if (copied) HealthyGreen else SecondaryText,
                     )
@@ -592,30 +640,43 @@ fun ModeCard(
     footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val shortLabels = modeShortLabels()
-    SettingsCard(
-        title = title,
-        modifier = modifier,
-        headerTrailing = {
-            TextButton(
-                onClick = onReset,
-                enabled = hasRule,
-                modifier = Modifier.alpha(if (hasRule) 1f else 0f),
-            ) {
-                Text(
-                    text = stringResource(Res.string.mode_reset_default),
-                    color = KahvePrimary,
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                )
-            }
-        },
+    WwCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = Dimens.CardPadding,
     ) {
-        Text(
-            text = defaultNote,
-            style = MaterialTheme.typography.labelSmall,
-            color = MutedText,
-            modifier = Modifier.alpha(if (!hasRule) 1f else 0f),
-        )
-        Spacer(modifier = Modifier.height(Dimens.Space6))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = EspressoText,
+                modifier = Modifier.weight(1f),
+            )
+            if (hasRule) {
+                TextButton(
+                    onClick = onReset,
+                    modifier = Modifier.heightIn(min = Dimens.MinTouchTarget),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.mode_reset_default),
+                        color = KahvePrimary,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(Dimens.Space8))
+        if (!hasRule) {
+            Text(
+                text = defaultNote,
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedText,
+            )
+            Spacer(modifier = Modifier.height(Dimens.Space8))
+        }
         SegmentedSelector(
             options = ALL_MODES,
             selected = selectedMode,
@@ -627,7 +688,7 @@ fun ModeCard(
             text = ruleModeDescription(selectedMode),
             style = MaterialTheme.typography.bodySmall,
             color = MutedText,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (footer != null) {
@@ -858,7 +919,9 @@ fun PauseSheetContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.Space20, vertical = Dimens.Space8),
+            .navigationBarsPadding()
+            .padding(horizontal = Dimens.Space20, vertical = Dimens.Space8)
+            .padding(bottom = Dimens.Space16),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
     ) {
         Text(

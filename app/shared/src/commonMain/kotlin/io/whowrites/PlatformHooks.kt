@@ -10,7 +10,11 @@ interface PlatformHooks {
     fun openUrl(url: String)
 
     fun copyToClipboard(text: String)
-    fun shareText(fileName: String, mime: String, content: String)
+    /** Shares exported text/file; returns null on success or an error description on failure. */
+    fun shareText(fileName: String, mime: String, content: String): String?
+    fun getPreference(key: String): String? = null
+    fun setPreference(key: String, value: String?) {}
+    fun reconnectCore() {}
     fun hasNotificationPermission(): Boolean? = null
     fun requestNotificationPermission()
     fun isIgnoringBatteryOptimizations(): Boolean?

@@ -208,11 +208,12 @@ fun tomorrowMidnightMs(
     return tomorrow.atStartOfDayIn(timeZone).toEpochMilliseconds()
 }
 
-fun formatDecimalSeconds(ms: Long): String {
+fun formatDecimalSeconds(ms: Long, isEnglish: Boolean = false): String {
     val tenths = (ms + 50L) / 100L
     val whole = tenths / 10L
     val frac = tenths % 10L
-    return if (frac == 0L) "$whole" else "$whole.$frac"
+    val sep = if (isEnglish) '.' else ','
+    return if (frac == 0L) "$whole" else "$whole$sep$frac"
 }
 
 /**
@@ -230,10 +231,10 @@ fun maskPhone(raw: String): String {
 fun stripJidDomain(jid: String): String = jid.substringBefore('@').ifBlank { jid }
 
 fun Session.senderDisplayName(): String =
-    senderTitle.orEmpty().ifBlank { senderName }.ifBlank { stripJidDomain(senderId) }
+    normalizeDisplayText(senderTitle.orEmpty().ifBlank { senderName }.ifBlank { stripJidDomain(senderId) })
 
 fun Session.chatDisplayName(): String =
-    chatTitle.orEmpty().ifBlank { chatName }.ifBlank { stripJidDomain(chatId) }
+    normalizeDisplayText(chatTitle.orEmpty().ifBlank { chatName }.ifBlank { stripJidDomain(chatId) })
 
 /**
  * Short chat timestamp for list cards: "14:25" today, "Dün"/"Yesterday", otherwise "25 Kas".
