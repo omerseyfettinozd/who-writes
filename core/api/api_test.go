@@ -816,3 +816,65 @@ func runtimeYield() {
 	close(done)
 	<-done
 }
+
+func TestServerPairCancelWhilePairStartInFlight(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	b := &fakeBackend{
+		pairStartFn: func(ctx context.Context, method, phone string) error {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return nil
+		},
+	}
+	srv := NewServer(NewRouter(b, testLogger()), nil, "", testLogger())
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/rpc", nil)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer c.CloseNow()
+
+	send := func(msg string) {
+		t.Helper()
+		if err := c.Write(ctx, websocket.MessageText, []byte(msg)); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+	}
+	read := func() decodedResp {
+		t.Helper()
+		_, raw, err := c.Read(ctx)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		var r decodedResp
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatalf("unmarshal %s: %v", raw, err)
+		}
+		return r
+	}
+
+	send(`{"jsonrpc":"2.0","id":0,"method":"auth","params":{"token":"` + srv.Token() + `"}}`)
+	read()
+
+	send(`{"jsonrpc":"2.0","id":1,"method":"pair.start","params":{"method":"qr"}}`)
+	<-started
+	send(`{"jsonrpc":"2.0","id":2,"method":"pair.cancel"}`)
+
+	r := read()
+	if string(r.ID) != "2" || r.Error != nil {
+		t.Fatalf("expected pair.cancel (id 2) answered first, got id=%s err=%v", r.ID, r.Error)
+	}
+	close(release)
+	r = read()
+	if string(r.ID) != "1" || r.Error != nil {
+		t.Fatalf("expected pair.start (id 1) response, got id=%s err=%v", r.ID, r.Error)
+	}
+}

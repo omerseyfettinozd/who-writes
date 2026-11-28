@@ -3,6 +3,7 @@ package notify
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/omerseyfettinozd/who-writes/core/model"
 )
@@ -11,6 +12,9 @@ import (
 type Names struct {
 	Sender string
 	Chat   string
+	// Loc is the time zone used for clock text in ghost notifications.
+	// nil falls back to time.Local.
+	Loc *time.Location
 }
 
 // Format builds a platform-neutral notification for a typing or ghost session
@@ -38,7 +42,11 @@ func Format(kind string, s model.Session, names Names, lang string) model.Notifi
 		if s.EndedAt != nil && !s.EndedAt.IsZero() {
 			ts = *s.EndedAt
 		}
-		clock := ts.Local().Format("15:04")
+		loc := names.Loc
+		if loc == nil {
+			loc = time.Local
+		}
+		clock := ts.In(loc).Format("15:04")
 		dur := formatDuration(s.TypedMs, en)
 		title, body = formatGhost(sender, chat, isGroup, isAudio, dur, clock, en)
 	default:
@@ -57,15 +65,20 @@ func Format(kind string, s model.Session, names Names, lang string) model.Notifi
 }
 
 // FormatHealth builds a connection health notification for disconnected or
-// logged_out states following docs/DESIGN.md §4.
-func FormatHealth(conn string, lang string) model.Notification {
+// logged_out states following docs/DESIGN.md §4. A non-empty reason with a
+// disconnected conn means no automatic reconnect will happen, so the body asks
+// for manual action instead of promising a retry.
+func FormatHealth(conn string, lang string, reason string) model.Notification {
 	en := isEnglish(lang)
+	reason = shortReason(reason)
 
 	var title, body string
 	if en {
 		title = "Who Writes disconnected"
 		if conn == model.ConnLoggedOut {
 			body = "You need to pair again"
+		} else if reason != "" {
+			body = fmt.Sprintf("Disconnected: %s. Reconnect from the app.", reason)
 		} else {
 			body = "Trying to reconnect"
 		}
@@ -73,6 +86,8 @@ func FormatHealth(conn string, lang string) model.Notification {
 		title = "Who Writes bağlantısı koptu"
 		if conn == model.ConnLoggedOut {
 			body = "Yeniden eşleştirmen gerekiyor"
+		} else if reason != "" {
+			body = fmt.Sprintf("Bağlantı kesildi: %s. Uygulamadan yeniden bağlan.", reason)
 		} else {
 			body = "Yeniden bağlanmaya çalışılıyor"
 		}
@@ -84,6 +99,15 @@ func FormatHealth(conn string, lang string) model.Notification {
 		Title: title,
 		Body:  body,
 	}
+}
+
+func shortReason(r string) string {
+	r = strings.TrimSpace(strings.ReplaceAll(r, "\n", " "))
+	const max = 80
+	if rs := []rune(r); len(rs) > max {
+		r = string(rs[:max]) + "…"
+	}
+	return strings.TrimRight(r, ".")
 }
 
 func formatTyping(sender, chat string, isGroup, isAudio, en bool) (string, string) {

@@ -18,6 +18,9 @@ type ListQuery struct {
 	ChatID   string
 	SenderID string
 	Before   time.Time
+	// BeforeID refines Before for ties: with both set, rows are returned
+	// strictly after (Before, BeforeID) in (started_at DESC, id DESC) order.
+	BeforeID string
 	Limit    int
 }
 
@@ -141,8 +144,13 @@ func (s *Store) ListSessions(ctx context.Context, q ListQuery) ([]SessionRow, *t
 		args = append(args, q.SenderID)
 	}
 	if !q.Before.IsZero() {
-		where = append(where, "s.started_at < ?")
-		args = append(args, q.Before.UnixMilli())
+		if q.BeforeID != "" {
+			where = append(where, "(s.started_at < ? OR (s.started_at = ? AND s.id < ?))")
+			args = append(args, q.Before.UnixMilli(), q.Before.UnixMilli(), q.BeforeID)
+		} else {
+			where = append(where, "s.started_at < ?")
+			args = append(args, q.Before.UnixMilli())
+		}
 	}
 	if strings.TrimSpace(q.Query) != "" {
 		pat := likePattern(q.Query)

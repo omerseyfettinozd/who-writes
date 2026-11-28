@@ -83,6 +83,7 @@ func (s *Service) SessionsList(ctx context.Context, p api.SessionsListParams) (a
 	}
 	if p.Before != nil {
 		q.Before = time.UnixMilli(*p.Before).UTC()
+		q.BeforeID = p.BeforeID
 	}
 
 	rows, nextBefore, err := s.store.ListSessions(ctx, q)
@@ -95,13 +96,19 @@ func (s *Service) SessionsList(ctx context.Context, p api.SessionsListParams) (a
 		items[i] = api.ToSessionDTO(r)
 	}
 	var nextMs *int64
+	var nextID *string
 	if nextBefore != nil {
 		ms := nextBefore.UnixMilli()
 		nextMs = &ms
+		if len(rows) > 0 {
+			id := rows[len(rows)-1].ID
+			nextID = &id
+		}
 	}
 	return api.SessionsListResult{
-		Items:      items,
-		NextBefore: nextMs,
+		Items:        items,
+		NextBefore:   nextMs,
+		NextBeforeID: nextID,
 	}, nil
 }
 
@@ -115,10 +122,21 @@ func (s *Service) SessionsDelete(ctx context.Context, ids []string, all bool) (i
 }
 
 // StatsOverview implements api.Backend.
-func (s *Service) StatsOverview(ctx context.Context, _ *int64) (api.OverviewDTO, error) {
-	ov, err := s.store.Overview(ctx, s.clock.Now(), s.loc)
+//
+// When sinceMs is given, the "week" counts cover [sinceMs, now) instead of the
+// last 7 days (docs/DECISIONS.md).
+func (s *Service) StatsOverview(ctx context.Context, sinceMs *int64) (api.OverviewDTO, error) {
+	now := s.clock.Now()
+	ov, err := s.store.Overview(ctx, now, s.loc)
 	if err != nil {
 		return api.OverviewDTO{}, fmt.Errorf("service: stats overview: %w", err)
+	}
+	if sinceMs != nil {
+		c, err := s.store.CountsSince(ctx, time.UnixMilli(*sinceMs), now)
+		if err != nil {
+			return api.OverviewDTO{}, fmt.Errorf("service: stats overview since: %w", err)
+		}
+		ov.Week = c
 	}
 	return api.ToOverviewDTO(ov), nil
 }
@@ -273,7 +291,7 @@ func (s *Service) NotifyTest(_ context.Context, kind string) error {
 		sess.State = model.SessionAbandoned
 	}
 
-	n := notify.Format(kind, sess, notify.Names{Sender: sender}, settings.Language)
+	n := notify.Format(kind, sess, notify.Names{Sender: sender, Loc: s.loc}, settings.Language)
 	n.Silent = !settings.Sound
 	if err := s.notifier.Show(n); err != nil {
 		return fmt.Errorf("service: show test notification: %w", err)
@@ -358,10 +376,12 @@ func (s *Service) DataExport(ctx context.Context, format string) (api.DataExport
 func (s *Service) loadAllSessions(ctx context.Context) ([]api.SessionDTO, error) {
 	all := make([]api.SessionDTO, 0)
 	var before time.Time
+	var beforeID string
 	for {
 		rows, nextBefore, err := s.store.ListSessions(ctx, store.ListQuery{
-			Before: before,
-			Limit:  200,
+			Before:   before,
+			BeforeID: beforeID,
+			Limit:    200,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("service: export sessions: %w", err)
@@ -373,6 +393,7 @@ func (s *Service) loadAllSessions(ctx context.Context) ([]api.SessionDTO, error)
 			break
 		}
 		before = *nextBefore
+		beforeID = rows[len(rows)-1].ID
 	}
 	return all, nil
 }
@@ -398,15 +419,15 @@ func encodeSessionsCSV(sessions []api.SessionDTO) ([]byte, error) {
 			ended = strconv.FormatInt(*s.EndedAt, 10)
 		}
 		row := []string{
-			s.ID,
-			s.ChatID,
-			s.SenderID,
+			csvSafe(s.ID),
+			csvSafe(s.ChatID),
+			csvSafe(s.SenderID),
 			strconv.FormatBool(s.IsGroup),
-			s.ChatName,
-			s.SenderName,
-			s.Media,
-			s.State,
-			s.Reason,
+			csvSafe(s.ChatName),
+			csvSafe(s.SenderName),
+			csvSafe(s.Media),
+			csvSafe(s.State),
+			csvSafe(s.Reason),
 			strconv.FormatInt(s.StartedAt, 10),
 			strconv.FormatInt(s.LastSignalAt, 10),
 			paused,
@@ -424,4 +445,17 @@ func encodeSessionsCSV(sessions []api.SessionDTO) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// csvSafe neutralizes spreadsheet formula injection by prefixing cells that
+// start with =, +, -, @, tab or CR with a single quote.
+func csvSafe(v string) string {
+	if v == "" {
+		return v
+	}
+	switch v[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + v
+	}
+	return v
 }

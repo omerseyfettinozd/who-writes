@@ -59,8 +59,11 @@ var (
 )
 
 type liveNotif struct {
-	shown bool
-	media string
+	// recorded is the Record decision made once at TypingStarted; a recorded
+	// session is always closed in the store even if rules change mid-session.
+	recorded bool
+	shown    bool
+	media    string
 }
 
 // Service coordinates WhatsApp signals, typing session detection, rule
@@ -90,6 +93,7 @@ type Service struct {
 
 	healthMu    sync.Mutex
 	healthConn  string
+	healthErr   string
 	healthTimer engine.Timer
 
 	pruneMu    sync.Mutex
@@ -397,7 +401,7 @@ func (s *Service) handleWADisconnected() {
 }
 
 func (s *Service) handleWAStatus(st model.Status) {
-	s.updateHealth(st.Conn)
+	s.updateHealth(st.Conn, st.LastError)
 	s.publish(api.Event{
 		Method: api.EventStatusChanged,
 		Params: st,
@@ -474,6 +478,7 @@ func (s *Service) handleEngineEvent(ctx context.Context, ev model.EngineEvent) {
 	settings := s.getSettings()
 	now := s.clock.Now().In(s.loc)
 	names := s.resolveNames(ctx, sess.ChatID, sess.SenderID, sess.IsGroup)
+	names.Loc = s.loc
 
 	switch ev.Kind {
 	case model.TypingStarted:
@@ -481,6 +486,7 @@ func (s *Service) handleEngineEvent(ctx context.Context, ev model.EngineEvent) {
 		if !dec.Record {
 			return
 		}
+		s.notifState[sess.ID] = liveNotif{recorded: true, media: sess.Media}
 		if dec.NotifyTyping && s.rateLimiter.Allow(sess.SenderID, now, settings.RateLimitPer10Min) {
 			n := notify.Format(model.KindTyping, sess, names, settings.Language)
 			n.Silent = !settings.Sound
@@ -488,7 +494,7 @@ func (s *Service) handleEngineEvent(ctx context.Context, ev model.EngineEvent) {
 				s.log.Warn("failed to show typing notification", "error", err)
 			} else {
 				sess.Notified = true
-				s.notifState[sess.ID] = liveNotif{shown: true, media: sess.Media}
+				s.notifState[sess.ID] = liveNotif{recorded: true, shown: true, media: sess.Media}
 			}
 		}
 		if err := s.store.UpsertSession(ctx, sess); err != nil {
@@ -498,11 +504,10 @@ func (s *Service) handleEngineEvent(ctx context.Context, ev model.EngineEvent) {
 		s.publishSession(ctx, sess, names)
 
 	case model.TypingUpdated:
-		dec := s.resolver.Decide(sess.Identity(), sess.Media, rules.PhaseTyping, now, settings)
-		if !dec.Record {
+		st, live := s.notifState[sess.ID]
+		if !live || !st.recorded {
 			return
 		}
-		st := s.notifState[sess.ID]
 		if st.shown {
 			sess.Notified = true
 			if sess.Media != st.media {
@@ -526,18 +531,15 @@ func (s *Service) handleEngineEvent(ctx context.Context, ev model.EngineEvent) {
 		st := s.notifState[sess.ID]
 		delete(s.notifState, sess.ID)
 
-		dec := s.resolver.Decide(sess.Identity(), sess.Media, rules.PhaseGhost, now, settings)
-		if !dec.Record {
-			if st.shown {
-				_ = s.notifier.Dismiss(sess.Identity().Key())
-			}
+		if !st.recorded {
 			return
 		}
+		dec := s.resolver.Decide(sess.Identity(), sess.Media, rules.PhaseGhost, now, settings)
 
 		sess.Notified = st.shown
 		switch sess.State {
 		case model.SessionAbandoned:
-			if dec.NotifyGhost && (st.shown || s.rateLimiter.Allow(sess.SenderID, now, settings.RateLimitPer10Min)) {
+			if dec.Record && dec.NotifyGhost && (st.shown || s.rateLimiter.Allow(sess.SenderID, now, settings.RateLimitPer10Min)) {
 				n := notify.Format(model.KindGhost, sess, names, settings.Language)
 				n.Silent = !settings.Sound
 				if err := s.notifier.Show(n); err != nil {
@@ -572,7 +574,8 @@ func (s *Service) handleEngineEvent(ctx context.Context, ev model.EngineEvent) {
 		if err := s.notifier.Dismiss(sess.Identity().Key()); err != nil {
 			s.log.Warn("failed to dismiss notification on session correction", "error", err)
 		}
-		if !dec.Record {
+		// A session already stored must stay consistent even if rules changed.
+		if _, err := s.store.GetSession(ctx, sess.ID); err != nil && !dec.Record {
 			return
 		}
 		if err := s.store.UpsertSession(ctx, sess); err != nil {
@@ -611,7 +614,7 @@ func (s *Service) publishSession(ctx context.Context, sess model.Session, fallba
 
 // ---------- Health notifications ----------
 
-func (s *Service) updateHealth(conn string) {
+func (s *Service) updateHealth(conn, lastErr string) {
 	var (
 		showImmediate bool
 		dismiss       bool
@@ -619,6 +622,7 @@ func (s *Service) updateHealth(conn string) {
 
 	s.healthMu.Lock()
 	s.healthConn = conn
+	s.healthErr = lastErr
 	switch conn {
 	case model.ConnConnected:
 		if s.healthTimer != nil {
@@ -656,7 +660,7 @@ func (s *Service) updateHealth(conn string) {
 	}
 	if showImmediate {
 		settings := s.getSettings()
-		n := notify.FormatHealth(model.ConnLoggedOut, settings.Language)
+		n := notify.FormatHealth(model.ConnLoggedOut, settings.Language, "")
 		n.Silent = !settings.Sound
 		if err := s.notifier.Show(n); err != nil {
 			s.log.Warn("failed to show logged_out health notification", "error", err)
@@ -670,6 +674,7 @@ func (s *Service) onHealthTimeout() {
 	}
 	s.healthMu.Lock()
 	conn := s.healthConn
+	reason := s.healthErr
 	s.healthTimer = nil
 	s.healthMu.Unlock()
 
@@ -677,7 +682,7 @@ func (s *Service) onHealthTimeout() {
 		return
 	}
 	settings := s.getSettings()
-	n := notify.FormatHealth(conn, settings.Language)
+	n := notify.FormatHealth(conn, settings.Language, healthReason(conn, reason))
 	n.Silent = !settings.Sound
 	if err := s.notifier.Show(n); err != nil {
 		s.log.Warn("failed to show disconnect health notification", "error", err)
@@ -807,4 +812,13 @@ func contactDisplayName(c model.Contact) string {
 	default:
 		return c.ID
 	}
+}
+
+// healthReason returns the failure reason only for disconnects that will not
+// auto-reconnect (disconnected with LastError set); otherwise "".
+func healthReason(conn, lastErr string) string {
+	if conn == model.ConnDisconnected {
+		return lastErr
+	}
+	return ""
 }

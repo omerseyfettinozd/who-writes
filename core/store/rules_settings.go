@@ -54,10 +54,22 @@ func (s *Store) SetRule(ctx context.Context, r model.Rule) (model.Rule, error) {
 	if r.GroupID == "" && r.ContactID == "" {
 		return model.Rule{}, fmt.Errorf("%w: rule must target a contact, group, or participant", ErrInvalidInput)
 	}
-	if strings.TrimSpace(r.ID) == "" {
+	r.UpdatedAt = s.now().UnixMilli()
+
+	if strings.TrimSpace(r.ID) != "" {
+		var exists int
+		err := s.db.QueryRowContext(ctx, `SELECT 1 FROM rules WHERE id = ?`, r.ID).Scan(&exists)
+		switch {
+		case err == nil:
+			return s.updateRuleByID(ctx, r)
+		case errors.Is(err, sql.ErrNoRows):
+			// unknown id: fall through to upsert by target.
+		default:
+			return model.Rule{}, fmt.Errorf("store: lookup rule %s: %w", r.ID, err)
+		}
+	} else {
 		r.ID = ulid.Make().String()
 	}
-	r.UpdatedAt = s.now().UnixMilli()
 
 	var (
 		out model.Rule
@@ -75,6 +87,37 @@ func (s *Store) SetRule(ctx context.Context, r model.Rule) (model.Rule, error) {
 	).Scan(&out.ID, &out.GroupID, &out.ContactID, &out.Mode, &vip, &out.UpdatedAt)
 	if err != nil {
 		return model.Rule{}, fmt.Errorf("store: set rule: %w", err)
+	}
+	out.VIP = vip != 0
+	return out, nil
+}
+
+// updateRuleByID updates target, mode and vip of the existing rule r.ID. A
+// target already used by a different rule yields ErrInvalidInput.
+func (s *Store) updateRuleByID(ctx context.Context, r model.Rule) (model.Rule, error) {
+	var other string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id FROM rules WHERE group_id = ? AND contact_id = ? AND id <> ?`,
+		r.GroupID, r.ContactID, r.ID).Scan(&other)
+	if err == nil {
+		return model.Rule{}, fmt.Errorf("%w: another rule already targets this contact/group", ErrInvalidInput)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return model.Rule{}, fmt.Errorf("store: check rule collision: %w", err)
+	}
+
+	var (
+		out model.Rule
+		vip int
+	)
+	err = s.db.QueryRowContext(ctx, `
+		UPDATE rules SET group_id = ?, contact_id = ?, mode = ?, vip = ?, updated_at = ?
+		WHERE id = ?
+		RETURNING id, group_id, contact_id, mode, vip, updated_at`,
+		r.GroupID, r.ContactID, r.Mode, boolToInt(r.VIP), r.UpdatedAt, r.ID,
+	).Scan(&out.ID, &out.GroupID, &out.ContactID, &out.Mode, &vip, &out.UpdatedAt)
+	if err != nil {
+		return model.Rule{}, fmt.Errorf("store: update rule %s: %w", r.ID, err)
 	}
 	out.VIP = vip != 0
 	return out, nil

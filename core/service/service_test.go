@@ -776,3 +776,119 @@ func TestSlowSubscriberDoesNotBlock(t *testing.T) {
 		t.Fatalf("expected slow subscriber buffer full (%d), got %d", subscriberBufSize, len(slowCh))
 	}
 }
+
+func TestModeChangedMidSessionStillClosesRecordedSession(t *testing.T) {
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	h := newHarness(t, base, "linux", nil)
+
+	id := model.Identity{ChatID: "905551110050@s.whatsapp.net", SenderID: "905551110050@s.whatsapp.net"}
+	h.wa.handlers.OnTyping(model.TypingSignal{Identity: id, State: model.StateComposing, At: h.clk.Now()})
+	h.waitShow()
+	h.waitSessionEvent(id.SenderID, model.SessionComposing)
+
+	h.clk.Advance(4 * time.Second)
+	h.wa.handlers.OnTyping(model.TypingSignal{Identity: id, State: model.StatePaused, At: h.clk.Now()})
+	h.waitSessionEvent(id.SenderID, model.SessionPaused)
+
+	if _, err := h.svc.RulesSet(context.Background(), model.Rule{ContactID: id.SenderID, Mode: model.ModeOff}); err != nil {
+		t.Fatalf("RulesSet: %v", err)
+	}
+
+	h.clk.Advance(6 * time.Second)
+	ended := h.waitSessionEvent(id.SenderID, model.SessionAbandoned)
+	if ended.EndedAt == nil {
+		t.Fatalf("session must be closed in the store: %+v", ended)
+	}
+	res, err := h.svc.SessionsList(context.Background(), api.SessionsListParams{Filter: "live"})
+	if err != nil || len(res.Items) != 0 {
+		t.Fatalf("no live rows expected, got %d err=%v", len(res.Items), err)
+	}
+}
+
+func TestHealthTextForNonReconnectingDisconnect(t *testing.T) {
+	base := time.Date(2026, 11, 28, 16, 0, 0, 0, time.UTC)
+	h := newHarness(t, base, "linux", nil)
+
+	h.wa.mu.Lock()
+	h.wa.status.LastError = "stream replaced"
+	h.wa.mu.Unlock()
+	h.wa.setStatus(model.ConnDisconnected)
+	h.clk.Advance(2 * time.Minute)
+	n := h.waitShow()
+	if n.Kind != model.KindHealth || !strings.Contains(n.Body, "stream replaced") || !strings.Contains(n.Body, "Uygulamadan") {
+		t.Fatalf("unexpected health body: %+v", n)
+	}
+}
+
+func TestCSVInjectionIsNeutralized(t *testing.T) {
+	data, err := encodeSessionsCSV([]api.SessionDTO{{ID: "1", ChatName: "=HYPERLINK(\"x\")", SenderName: "+1", Reason: "@a", Media: "-1", State: "\tx"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(data)
+	for _, bad := range []string{",=HYPERLINK", ",+1", ",@a", ",-1,", ",\tx"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("unsafe cell %q in %q", bad, out)
+		}
+	}
+	for _, want := range []string{"'=HYPERLINK", "'+1", "'@a", "'-1", "'\tx"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %q", want, out)
+		}
+	}
+}
+
+func TestStatsOverviewSinceMsAndSessionsTiePaging(t *testing.T) {
+	base := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	h := newHarness(t, base, "linux", nil)
+	ctx := context.Background()
+	mk := func(id string, at time.Time, state string) model.Session {
+		return model.Session{ID: id, ChatID: "c@s.whatsapp.net", SenderID: "c@s.whatsapp.net",
+			Media: model.MediaText, State: state, StartedAt: at, LastSignalAt: at}
+	}
+	for _, s := range []model.Session{
+		mk("t1", base.Add(-time.Hour), model.SessionSent),
+		mk("t2", base.Add(-time.Hour), model.SessionSent),
+		mk("t3", base.Add(-time.Hour), model.SessionAbandoned),
+		mk("old", base.Add(-30*time.Hour), model.SessionSent),
+	} {
+		if err := h.st.UpsertSession(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	since := base.Add(-2 * time.Hour).UnixMilli()
+	ov, err := h.svc.StatsOverview(ctx, &since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ov.Week.Total != 3 {
+		t.Fatalf("week total with sinceMs = %d, want 3", ov.Week.Total)
+	}
+	ov, err = h.svc.StatsOverview(ctx, nil)
+	if err != nil || ov.Week.Total != 4 {
+		t.Fatalf("week total without sinceMs = %d err=%v, want 4", ov.Week.Total, err)
+	}
+
+	var seen []string
+	p := api.SessionsListParams{Limit: 2}
+	for i := 0; i < 5; i++ {
+		res, err := h.svc.SessionsList(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range res.Items {
+			seen = append(seen, it.ID)
+		}
+		if res.NextBefore == nil {
+			break
+		}
+		if res.NextBeforeID == nil {
+			t.Fatal("nextBeforeId missing")
+		}
+		p.Before, p.BeforeID = res.NextBefore, *res.NextBeforeID
+	}
+	if strings.Join(seen, ",") != "t3,t2,t1,old" {
+		t.Fatalf("paged ids = %v", seen)
+	}
+}

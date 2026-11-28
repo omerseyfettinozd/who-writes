@@ -239,7 +239,7 @@ Bütün alan adları camelCase, zamanlar Unix ms (int64).
 | `pair.start` | `{method:"qr"}` veya `{method:"code", phone:"905xxxxxxxxx"}` | `{ok:true}` (kod/QR olay olarak gelir) |
 | `pair.cancel` | — | `{ok:true}` |
 | `account.logout` | — | `{ok:true}` |
-| `sessions.list` | `{filter?: "all"\|"ghost"\|"sent"\|"audio"\|"groups"\|"live", query?, chatId?, senderId?, before?: ms, limit?: int (vars. 50, max 200)}` | `{items: Session[], nextBefore: ms\|null}` |
+| `sessions.list` | `{filter?: "all"\|"ghost"\|"sent"\|"audio"\|"groups"\|"live", query?, chatId?, senderId?, before?: ms, beforeId?: string, limit?: int (vars. 50, max 200)}` | `{items: Session[], nextBefore: ms\|null, nextBeforeId?: string}` |
 | `sessions.delete` | `{ids?: string[], all?: bool}` | `{deleted:int}` |
 | `stats.overview` | `{sinceMs?}` | `{today:{total,ghost,sent,audio}, week:{…}, topGhosters: [{id,name,count}] (ilk 5)}` |
 | `stats.contact` | `{id}` (kişi veya grup) | `{total, ghost, sent, audio, blip, avgTypedMs, longestTypedMs, hourHistogram:[24]int, dayHistogram:[7]int, lastSeenTypingAt}` |

@@ -737,3 +737,116 @@ func sessionIDs(rows []SessionRow) []string {
 	}
 	return out
 }
+
+func TestSetRuleByID(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTestStore(t)
+
+	a, err := s.SetRule(ctx, model.Rule{ContactID: "a@s.whatsapp.net", Mode: model.ModeGhost})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.SetRule(ctx, model.Rule{ContactID: "b@s.whatsapp.net", Mode: model.ModeGhost})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Edit with same target and id.
+	got, err := s.SetRule(ctx, model.Rule{ID: a.ID, ContactID: "a@s.whatsapp.net", Mode: model.ModeAll, VIP: true})
+	if err != nil {
+		t.Fatalf("edit same target: %v", err)
+	}
+	if got.ID != a.ID || got.Mode != model.ModeAll || !got.VIP {
+		t.Fatalf("edit result = %+v", got)
+	}
+
+	// Retarget with id.
+	got, err = s.SetRule(ctx, model.Rule{ID: a.ID, ContactID: "c@s.whatsapp.net", Mode: model.ModeGhost})
+	if err != nil {
+		t.Fatalf("retarget: %v", err)
+	}
+	if got.ID != a.ID || got.ContactID != "c@s.whatsapp.net" {
+		t.Fatalf("retarget result = %+v", got)
+	}
+
+	// Collision with another rule's target.
+	if _, err := s.SetRule(ctx, model.Rule{ID: a.ID, ContactID: b.ContactID, Mode: model.ModeGhost}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("collision err = %v, want ErrInvalidInput", err)
+	}
+
+	all, err := s.ListRules(ctx)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("rules = %v, err %v; want 2", all, err)
+	}
+}
+
+func TestListSessionsCursorWithTies(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTestStore(t)
+	base := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	mk := func(id string, at time.Time) model.Session {
+		return model.Session{
+			ID: id, ChatID: "c@s.whatsapp.net", SenderID: "c@s.whatsapp.net",
+			Media: model.MediaText, State: model.SessionSent,
+			StartedAt: at, LastSignalAt: at,
+		}
+	}
+	// 5 sessions share one millisecond, 2 are older.
+	for _, id := range []string{"s1", "s2", "s3", "s4", "s5"} {
+		if err := s.UpsertSession(ctx, mk(id, base)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"o1", "o2"} {
+		if err := s.UpsertSession(ctx, mk(id, base.Add(-time.Second))); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var seen []string
+	q := ListQuery{Limit: 2}
+	for i := 0; i < 10; i++ {
+		items, next, err := s.ListSessions(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range items {
+			seen = append(seen, it.ID)
+		}
+		if next == nil {
+			break
+		}
+		q.Before = *next
+		q.BeforeID = items[len(items)-1].ID
+	}
+	want := []string{"s5", "s4", "s3", "s2", "s1", "o2", "o1"}
+	if !slices.Equal(seen, want) {
+		t.Fatalf("paged ids = %v, want %v", seen, want)
+	}
+}
+
+func TestCountsSince(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTestStore(t)
+	now := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	add := func(id, state string, at time.Time) {
+		t.Helper()
+		err := s.UpsertSession(ctx, model.Session{
+			ID: id, ChatID: "c@s.whatsapp.net", SenderID: "c@s.whatsapp.net",
+			Media: model.MediaText, State: state, StartedAt: at, LastSignalAt: at,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("a", model.SessionAbandoned, now.Add(-time.Hour))
+	add("b", model.SessionSent, now.Add(-2*time.Hour))
+	add("c", model.SessionAbandoned, now.Add(-48*time.Hour))
+	c, err := s.CountsSince(ctx, now.Add(-3*time.Hour), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Total != 2 || c.Ghost != 1 || c.Sent != 1 {
+		t.Fatalf("counts = %+v", c)
+	}
+}

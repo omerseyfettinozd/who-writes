@@ -278,14 +278,20 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		if s.router == nil {
 			continue
 		}
-		resp := s.router.Handle(connCtx, data)
-		if resp == nil {
-			continue
-		}
-		if err := writeText(resp); err != nil {
-			connCancel()
-			break
-		}
+		// Each request runs in its own goroutine so a slow method (pair.start)
+		// cannot block others (pair.cancel). Responses carry the request id and
+		// are written under the per-connection write lock.
+		wg.Add(1)
+		go func(data []byte) {
+			defer wg.Done()
+			resp := s.router.Handle(connCtx, data)
+			if resp == nil {
+				return
+			}
+			if err := writeText(resp); err != nil {
+				connCancel()
+			}
+		}(data)
 	}
 
 	wg.Wait()

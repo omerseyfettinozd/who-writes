@@ -102,7 +102,7 @@ func TestDBusNotifierLifecycleAndHints(t *testing.T) {
 		t.Fatalf("Show ghost: %v", err)
 	}
 
-	// 3. Health notification gets a new ID (2), urgency=1, timeout=0.
+	// 3. Health notification gets a new ID (3), urgency=1, timeout=0.
 	err = n.Show(model.Notification{
 		Key:   model.HealthKey,
 		Kind:  model.KindHealth,
@@ -147,8 +147,11 @@ func TestDBusNotifierLifecycleAndHints(t *testing.T) {
 	}
 
 	second := backend.notifies[1]
-	if second.replacesID != 1 {
-		t.Errorf("second.replacesID = %d, want 1", second.replacesID)
+	if second.replacesID != 0 {
+		t.Errorf("second.replacesID = %d, want 0 (ghost must pop up fresh)", second.replacesID)
+	}
+	if len(backend.closedIDs) != 1 || backend.closedIDs[0] != 1 {
+		t.Errorf("typing notification not closed before ghost: closedIDs = %v", backend.closedIDs)
 	}
 	if second.expireTimeout != 0 {
 		t.Errorf("second.expireTimeout = %d, want 0", second.expireTimeout)
@@ -172,15 +175,15 @@ func TestDBusNotifierLifecycleAndHints(t *testing.T) {
 	}
 
 	// 4. NotificationClosed signal clears ID 1 from map synchronously (unbuffered channel barrier).
-	sigCh <- &dbus.Signal{Name: dbusClosedSignal, Body: []any{uint32(1), uint32(2)}}
+	sigCh <- &dbus.Signal{Name: dbusClosedSignal, Body: []any{uint32(2), uint32(2)}}
 	sigCh <- &dbus.Signal{Name: "ignored.signal"}
 
 	// Dismissing already-closed key must not call CloseNotification.
 	if err := n.Dismiss("chat1|sender1"); err != nil {
 		t.Fatalf("Dismiss after signal: %v", err)
 	}
-	if len(backend.closedIDs) != 0 {
-		t.Fatalf("closedIDs = %v, want empty", backend.closedIDs)
+	if len(backend.closedIDs) != 1 {
+		t.Fatalf("closedIDs = %v, want only the pre-ghost close", backend.closedIDs)
 	}
 
 	// Showing chat1|sender1 again must use replacesID=0.
@@ -195,16 +198,16 @@ func TestDBusNotifierLifecycleAndHints(t *testing.T) {
 	if err := n.Dismiss(model.HealthKey); err != nil {
 		t.Fatalf("Dismiss health: %v", err)
 	}
-	if len(backend.closedIDs) != 1 || backend.closedIDs[0] != 2 {
-		t.Fatalf("closedIDs = %v, want [2]", backend.closedIDs)
+	if len(backend.closedIDs) != 2 || backend.closedIDs[1] != 3 {
+		t.Fatalf("closedIDs = %v, want [1 3]", backend.closedIDs)
 	}
 
 	// Second Dismiss is a no-op.
 	if err := n.Dismiss(model.HealthKey); err != nil {
 		t.Fatalf("second Dismiss health: %v", err)
 	}
-	if len(backend.closedIDs) != 1 {
-		t.Fatalf("closedIDs = %v, want [2]", backend.closedIDs)
+	if len(backend.closedIDs) != 2 {
+		t.Fatalf("closedIDs = %v, want [1 3]", backend.closedIDs)
 	}
 
 	// 6. Close makes subsequent operations return errClosed, and is idempotent.

@@ -241,6 +241,9 @@ type SessionsListParams struct {
 	ChatID   string `json:"chatId,omitempty"`
 	SenderID string `json:"senderId,omitempty"`
 	Before   *int64 `json:"before,omitempty"`
+	// BeforeID is an optional tie-breaker for Before (id of the last item of
+	// the previous page); it makes paging robust when sessions share a ms.
+	BeforeID string `json:"beforeId,omitempty"`
 	Limit    int    `json:"limit,omitempty"`
 }
 
@@ -248,6 +251,8 @@ type SessionsListParams struct {
 type SessionsListResult struct {
 	Items      []SessionDTO `json:"items"`
 	NextBefore *int64       `json:"nextBefore"`
+	// NextBeforeID accompanies NextBefore; clients pass it back as beforeId.
+	NextBeforeID *string `json:"nextBeforeId,omitempty"`
 }
 
 // SessionsDeleteParams is the params payload for sessions.delete.

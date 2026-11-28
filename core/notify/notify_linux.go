@@ -3,9 +3,11 @@
 package notify
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 	"github.com/omerseyfettinozd/who-writes/core/model"
@@ -19,6 +21,10 @@ const (
 	dbusDesktopEntry = "who-writes"
 	dbusCategory     = "im.received"
 	defaultAppName   = "Who Writes"
+
+	// dbusCallTimeout bounds every D-Bus call so a hung notification daemon
+	// cannot stall the caller (the service event pump).
+	dbusCallTimeout = 3 * time.Second
 )
 
 // dbusBackend abstracts the D-Bus notification calls so dbusNotifier can be
@@ -37,7 +43,10 @@ type realDBusBackend struct {
 
 func (b *realDBusBackend) Notify(appName string, replacesID uint32, appIcon, summary, body string, actions []string, hints map[string]dbus.Variant, expireTimeout int32) (uint32, error) {
 	var id uint32
-	call := b.obj.Call(
+	ctx, cancel := context.WithTimeout(context.Background(), dbusCallTimeout)
+	defer cancel()
+	call := b.obj.CallWithContext(
+		ctx,
 		dbusNotifyIface+".Notify",
 		0,
 		appName,
@@ -56,7 +65,9 @@ func (b *realDBusBackend) Notify(appName string, replacesID uint32, appIcon, sum
 }
 
 func (b *realDBusBackend) CloseNotification(id uint32) error {
-	return b.obj.Call(dbusNotifyIface+".CloseNotification", 0, id).Store()
+	ctx, cancel := context.WithTimeout(context.Background(), dbusCallTimeout)
+	defer cancel()
+	return b.obj.CallWithContext(ctx, dbusNotifyIface+".CloseNotification", 0, id).Store()
 }
 
 func (b *realDBusBackend) Close() error {
@@ -161,6 +172,15 @@ func (d *dbusNotifier) Show(n model.Notification) error {
 	}
 
 	replacesID := d.ids.replacesID(n.Key)
+	if n.Kind == model.KindGhost && replacesID != 0 {
+		// Replacing the typing notification is a silent in-place update on
+		// many desktops; close it and send a fresh one so the ghost pops up.
+		if err := d.backend.CloseNotification(replacesID); err != nil {
+			d.log.Debug("notify: close typing notification before ghost", "id", replacesID, "error", err)
+		}
+		d.ids.take(n.Key)
+		replacesID = 0
+	}
 	hints := buildDBusHints(n)
 	timeout := dbusExpireTimeout(n.Kind)
 

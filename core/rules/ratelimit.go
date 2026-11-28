@@ -5,13 +5,18 @@ import (
 	"time"
 )
 
-const rateLimitWindow = 10 * time.Minute
+const (
+	rateLimitWindow = 10 * time.Minute
+	// sweepEvery is how many Allow calls pass between full sweeps of expired senders.
+	sweepEvery = 256
+)
 
 // RateLimiter enforces a sliding 10-minute per-sender notification cap.
 // It is safe for concurrent use.
 type RateLimiter struct {
 	mu      sync.Mutex
 	history map[string][]time.Time
+	calls   int
 }
 
 // NewRateLimiter constructs an empty RateLimiter.
@@ -34,6 +39,12 @@ func (l *RateLimiter) Allow(senderID string, now time.Time, limit int) bool {
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
+	l.calls++
+	if l.calls >= sweepEvery {
+		l.calls = 0
+		l.sweepLocked(cutoff)
+	}
 
 	prev := l.history[senderID]
 	kept := prev[:0]
@@ -65,4 +76,13 @@ func (l *RateLimiter) storePrunedLocked(senderID string, kept []time.Time, limit
 		kept = compacted
 	}
 	l.history[senderID] = kept
+}
+
+// sweepLocked drops senders whose newest entry is outside the window.
+func (l *RateLimiter) sweepLocked(cutoff time.Time) {
+	for id, h := range l.history {
+		if len(h) == 0 || !h[len(h)-1].After(cutoff) {
+			delete(l.history, id)
+		}
+	}
 }

@@ -240,3 +240,28 @@ func (s *Store) isGroupID(ctx context.Context, id string) (bool, error) {
 	}
 	return isGroup != 0, nil
 }
+
+// CountsSince aggregates session counts for sessions started in [since, until).
+func (s *Store) CountsSince(ctx context.Context, since, until time.Time) (Counts, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT state, media
+		FROM sessions
+		WHERE started_at >= ? AND started_at < ?`, since.UnixMilli(), until.UnixMilli())
+	if err != nil {
+		return Counts{}, fmt.Errorf("store: counts since: %w", err)
+	}
+	defer rows.Close()
+
+	var c Counts
+	for rows.Next() {
+		var state, media string
+		if err := rows.Scan(&state, &media); err != nil {
+			return Counts{}, fmt.Errorf("store: scan counts since: %w", err)
+		}
+		accumulateCount(&c, state, media)
+	}
+	if err := rows.Err(); err != nil {
+		return Counts{}, fmt.Errorf("store: iterate counts since: %w", err)
+	}
+	return c, nil
+}

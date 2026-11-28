@@ -303,7 +303,22 @@ func TestFormatHealth(t *testing.T) {
 		lang      string
 		wantTitle string
 		wantBody  string
+		reason    string
 	}{
+		{
+			conn:      model.ConnDisconnected,
+			lang:      "tr",
+			reason:    "oturum başka yerde açıldı.",
+			wantTitle: "Who Writes bağlantısı koptu",
+			wantBody:  "Bağlantı kesildi: oturum başka yerde açıldı. Uygulamadan yeniden bağlan.",
+		},
+		{
+			conn:      model.ConnDisconnected,
+			lang:      "en",
+			reason:    "stream replaced",
+			wantTitle: "Who Writes disconnected",
+			wantBody:  "Disconnected: stream replaced. Reconnect from the app.",
+		},
 		{
 			conn:      model.ConnDisconnected,
 			lang:      "tr",
@@ -331,7 +346,7 @@ func TestFormatHealth(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		got := FormatHealth(tc.conn, tc.lang)
+		got := FormatHealth(tc.conn, tc.lang, tc.reason)
 		if got.Key != model.HealthKey {
 			t.Errorf("Key = %q, want %q", got.Key, model.HealthKey)
 		}
@@ -532,5 +547,18 @@ func TestDBusPolicy(t *testing.T) {
 	}
 	if got := dbusExpireTimeout(model.KindHealth); got != 0 {
 		t.Errorf("expire(health) = %d, want 0", got)
+	}
+}
+
+func TestFormatUsesLocation(t *testing.T) {
+	loc := time.FixedZone("X", 5*60*60)
+	ts := time.Date(2026, 11, 28, 10, 30, 0, 0, time.UTC) // 15:30 in loc
+	sess := model.Session{
+		ID: "g", ChatID: "a@s.whatsapp.net", SenderID: "a@s.whatsapp.net",
+		Media: model.MediaText, LastSignalAt: ts, TypedMs: 5000,
+	}
+	got := Format(model.KindGhost, sess, Names{Sender: "A", Loc: loc}, "en")
+	if got.Body != "5s typed · 15:30" {
+		t.Errorf("Body = %q", got.Body)
 	}
 }
