@@ -21,7 +21,11 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Unsigned unless a keystore is configured; debug-signed so it installs for testing.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -32,6 +36,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -43,7 +48,11 @@ android {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(files("libs/wwcore.aar"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.compose.runtime)
     implementation(libs.compose.ui)
 }

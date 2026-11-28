@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_typing">Typing</string>
+    <string name="channel_typing_desc">When someone starts typing to you</string>
+    <string name="channel_ghost">Typed but didn\'t send</string>
+    <string name="channel_ghost_desc">When someone gives up without sending</string>
+    <string name="channel_health">Connection status</string>
+    <string name="channel_health_desc">When the connection drops or re-pairing is needed</string>
+    <string name="channel_service">Background listener</string>
+    <string name="channel_service_desc">Quiet notification showing Who Writes is running</string>
+    <string name="action_open_whatsapp">Open WhatsApp</string>
+    <string name="action_mute_contact">Mute this person</string>
+    <string name="service_title">Who Writes is listening</string>
+    <string name="service_text_starting">Starting…</string>
+    <string name="service_text_listening">Listening</string>
+    <string name="service_text_not_connected">Not connected to WhatsApp</string>
+    <string name="service_text_summary">Today %1$d · Gave up %2$d</string>
+</resources>

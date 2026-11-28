@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Who Writes</string>
+    <string name="channel_typing">Yazıyor</string>
+    <string name="channel_typing_desc">Biri sana yazmaya başladığında</string>
+    <string name="channel_ghost">Yazıp sildi</string>
+    <string name="channel_ghost_desc">Biri yazıp göndermeden vazgeçtiğinde</string>
+    <string name="channel_health">Bağlantı durumu</string>
+    <string name="channel_health_desc">Bağlantı koptuğunda veya yeniden eşleştirme gerektiğinde</string>
+    <string name="channel_service">Arka plan dinleyici</string>
+    <string name="channel_service_desc">Who Writes\'ın arka planda çalıştığını gösteren sessiz bildirim</string>
+    <string name="action_open_whatsapp">WhatsApp\'ı aç</string>
+    <string name="action_mute_contact">Bu kişiyi sustur</string>
+    <string name="service_title">Who Writes dinliyor</string>
+    <string name="service_text_starting">Başlatılıyor…</string>
+    <string name="service_text_listening">Dinliyor</string>
+    <string name="service_text_not_connected">WhatsApp\'a bağlı değil</string>
+    <string name="service_text_summary">Bugün %1$d · Yazıp silen %2$d</string>
+</resources>
