@@ -2,6 +2,7 @@ package io.whowrites.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.whowrites.core.ClientConnection
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
 import io.whowrites.model.ChatSummary
@@ -55,8 +56,37 @@ class GroupPulseViewModel(
     private var loadJob: Job? = null
     private var pulseRefreshJob: Job? = null
     private var tickerJob: Job? = null
+    private var lastRuleError: String? = null
 
     init {
+        vmScope.launch {
+            api.connection.collect { conn ->
+                when (conn) {
+                    is ClientConnection.Connected -> {
+                        val state = _uiState.value
+                        if (state.groupId.isNotBlank() && (state.error != null || (state.pulse == null && !state.isLoading))) {
+                            _uiState.update { it.copy(error = null) }
+                            reload()
+                        } else if (state.error != null) {
+                            _uiState.update { it.copy(error = null) }
+                        }
+                    }
+                    is ClientConnection.Connecting -> {
+                        _uiState.update { it.copy(error = null) }
+                    }
+                    is ClientConnection.Failed -> {
+                        if (_uiState.value.groupId.isNotBlank()) {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = connectionFailureMessage("GroupPulseViewModel", conn.reason),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         vmScope.launch {
             api.events.collect { event ->
                 if (event is CoreEvent.SessionUpsert) handleSessionUpsert(event.session)
@@ -89,9 +119,11 @@ class GroupPulseViewModel(
                     )
                 }
             }
-            try {
+            safeCall {
                 val pulse = api.groupsPulse(groupId)
-                val freshGroup = runCatching { api.chatsGet(groupId) }.getOrNull()
+                val freshGroup = safeCall { api.chatsGet(groupId) }
+                    .onFailure { logCoreError("GroupPulseViewModel", "chats.get", it) }
+                    .getOrNull()
                 rules.refresh(throwOnError = false, refreshSettings = true)
                 val history = api.sessionsList(chatId = groupId, limit = PAGE_SIZE)
 
@@ -118,9 +150,9 @@ class GroupPulseViewModel(
                     )
                 }
                 syncTicker()
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, error = e.message ?: "groups.pulse failed")
+                    it.copy(isLoading = false, error = err.userFacingError("GroupPulseViewModel", "groups.pulse"))
                 }
             }
         }
@@ -136,13 +168,14 @@ class GroupPulseViewModel(
         if (state.isLoading || state.isLoadingMore || state.groupId.isBlank()) return
         vmScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
-            try {
-                val res = api.sessionsList(
+            safeCall {
+                api.sessionsList(
                     chatId = state.groupId,
                     before = cursor,
                     beforeId = state.nextBeforeId,
                     limit = PAGE_SIZE,
                 )
+            }.onSuccess { res ->
                 _uiState.update { current ->
                     val seen = current.sessions.mapTo(HashSet()) { it.id }
                     current.copy(
@@ -151,10 +184,13 @@ class GroupPulseViewModel(
                         nextBefore = res.nextBefore,
                         nextBeforeId = res.nextBeforeId,
                         isLoadingMore = false,
+                        error = null,
                     )
                 }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isLoadingMore = false, error = e.message ?: "sessions.list failed") }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isLoadingMore = false, error = err.userFacingError("GroupPulseViewModel", "sessions.list"))
+                }
             }
         }
     }
@@ -194,12 +230,15 @@ class GroupPulseViewModel(
 
     fun deleteSession(sessionId: String) {
         vmScope.launch {
-            try {
+            safeCall {
                 api.sessionsDelete(ids = listOf(sessionId))
-                _uiState.update { s -> s.copy(sessions = s.sessions.filterNot { it.id == sessionId }) }
+            }.onSuccess {
+                _uiState.update { s ->
+                    s.copy(sessions = s.sessions.filterNot { it.id == sessionId }, error = null)
+                }
                 scheduleSilentPulseRefresh()
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "sessions.delete failed") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(error = err.userFacingError("GroupPulseViewModel", "sessions.delete")) }
             }
         }
     }
@@ -207,6 +246,8 @@ class GroupPulseViewModel(
     private fun syncFromRuleStore(store: RuleStoreState) {
         val groupId = _uiState.value.groupId
         if (groupId.isBlank()) return
+        val previousRuleError = lastRuleError
+        lastRuleError = store.error
         _uiState.update { state ->
             val nextPulse = state.pulse?.let { applyRuleStoreToPulse(it, groupId, store) }
             val nextSummary = nextPulse?.group ?: state.groupSummary?.let { summary ->
@@ -217,7 +258,7 @@ class GroupPulseViewModel(
             state.copy(
                 pulse = nextPulse,
                 groupSummary = nextSummary,
-                error = store.error ?: state.error,
+                error = store.error ?: state.error.takeUnless { it != null && it == previousRuleError },
             )
         }
     }
@@ -273,10 +314,14 @@ class GroupPulseViewModel(
             delay(PULSE_REFRESH_MS)
             val groupId = _uiState.value.groupId
             if (groupId.isBlank()) return@launch
-            runCatching { api.groupsPulse(groupId) }.onSuccess { pulse ->
-                val synced = applyRuleStoreToPulse(pulse, groupId, rules.state.value)
-                _uiState.update { it.copy(pulse = synced, groupSummary = synced.group) }
-            }
+            safeCall { api.groupsPulse(groupId) }
+                .onSuccess { pulse ->
+                    val synced = applyRuleStoreToPulse(pulse, groupId, rules.state.value)
+                    _uiState.update { it.copy(pulse = synced, groupSummary = synced.group) }
+                }
+                .onFailure { err ->
+                    logCoreError("GroupPulseViewModel", "groups.pulse.silent", err)
+                }
         }
     }
 

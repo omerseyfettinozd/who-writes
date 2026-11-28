@@ -50,21 +50,32 @@ class SettingsViewModel(
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
 
+    private var refreshJob: kotlinx.coroutines.Job? = null
+
     init {
         observeConnection()
         observeEvents()
-        if (api.connection.value is ClientConnection.Connected) {
-            refresh()
-        }
     }
 
     private fun observeConnection() {
         vmScope.launch {
             api.connection.collect { conn ->
-                if (conn is ClientConnection.Connected) {
-                    refresh()
-                } else if (conn is ClientConnection.Failed) {
-                    _uiState.update { it.copy(isLoading = false, error = conn.reason) }
+                when (conn) {
+                    is ClientConnection.Connected -> {
+                        _uiState.update { it.copy(error = null) }
+                        refresh()
+                    }
+                    is ClientConnection.Connecting -> {
+                        _uiState.update { it.copy(error = null) }
+                    }
+                    is ClientConnection.Failed -> {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                error = connectionFailureMessage("SettingsViewModel", conn.reason),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -81,11 +92,14 @@ class SettingsViewModel(
     }
 
     fun refresh() {
-        vmScope.launch {
+        refreshJob?.cancel()
+        refreshJob = vmScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
+            safeCall {
                 val status = api.statusGet()
                 val settings = api.settingsGet()
+                status to settings
+            }.onSuccess { (status, settings) ->
                 _uiState.update {
                     it.copy(
                         status = status,
@@ -96,9 +110,9 @@ class SettingsViewModel(
                 }
                 onStatusUpdated(status)
                 onSettingsUpdated(settings)
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, error = e.message ?: "Failed to load settings")
+                    it.copy(isLoading = false, error = err.userFacingError("SettingsViewModel", "refresh"))
                 }
             }
         }
@@ -115,30 +129,45 @@ class SettingsViewModel(
                 )
             }
             onReconnectingChanged(true)
-            runCatching { triggerPlatformReconnect() }
-            delay(RECONNECT_TRANSITION_MS)
+            var notifiedEnd = false
             try {
-                val status = api.statusGet()
-                val settings = runCatching { api.settingsGet() }.getOrElse { _uiState.value.settings }
-                _uiState.update {
-                    it.copy(
-                        status = status,
-                        settings = settings,
-                        isReconnecting = false,
-                        error = null,
-                    )
+                safeCall { triggerPlatformReconnect() }
+                    .onFailure { logCoreError("SettingsViewModel", "platformReconnect", it) }
+                delay(RECONNECT_TRANSITION_MS)
+                safeCall {
+                    val status = api.statusGet()
+                    val settings = safeCall { api.settingsGet() }
+                        .onFailure { logCoreError("SettingsViewModel", "settings.get", it) }
+                        .getOrElse { _uiState.value.settings }
+                    status to settings
+                }.onSuccess { (status, settings) ->
+                    _uiState.update {
+                        it.copy(
+                            status = status,
+                            settings = settings,
+                            isReconnecting = false,
+                            error = null,
+                        )
+                    }
+                    notifiedEnd = true
+                    onReconnectingChanged(false)
+                    onStatusUpdated(status)
+                    onSettingsUpdated(settings)
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isReconnecting = false,
+                            error = err.userFacingError("SettingsViewModel", "reconnect"),
+                        )
+                    }
+                    notifiedEnd = true
+                    onReconnectingChanged(false)
                 }
-                onReconnectingChanged(false)
-                onStatusUpdated(status)
-                onSettingsUpdated(settings)
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isReconnecting = false,
-                        error = e.message ?: "Reconnect failed",
-                    )
+            } finally {
+                if (!notifiedEnd) {
+                    _uiState.update { it.copy(isReconnecting = false) }
+                    onReconnectingChanged(false)
                 }
-                onReconnectingChanged(false)
             }
         }
     }
@@ -146,14 +175,17 @@ class SettingsViewModel(
     fun logout() {
         vmScope.launch {
             _uiState.update { it.copy(isLoggingOut = true, error = null) }
-            try {
-                api.accountLogout()
-                _uiState.update { it.copy(isLoggingOut = false) }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(isLoggingOut = false, error = e.message ?: "account.logout failed")
+            safeCall { api.accountLogout() }
+                .onSuccess {
+                    _uiState.update { it.copy(isLoggingOut = false, error = null) }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            isLoggingOut = false,
+                            error = err.userFacingError("SettingsViewModel", "account.logout"),
+                        )
+                    }
                 }
-            }
         }
     }
 
@@ -172,12 +204,12 @@ class SettingsViewModel(
     fun sendTestNotification(kind: String) {
         vmScope.launch {
             _uiState.update { it.copy(error = null, testNotificationSent = false) }
-            try {
-                api.notifyTest(kind)
-                _uiState.update { it.copy(testNotificationSent = true) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "notify.test failed") }
-            }
+            safeCall { api.notifyTest(kind) }
+                .onSuccess {
+                    _uiState.update { it.copy(testNotificationSent = true, error = null) }
+                }.onFailure { err ->
+                    _uiState.update { it.copy(error = err.userFacingError("SettingsViewModel", "notify.test")) }
+                }
         }
     }
 
@@ -192,29 +224,31 @@ class SettingsViewModel(
                     exportError = null,
                 )
             }
-            try {
-                val res = api.dataExport(format)
-                _uiState.update { it.copy(isExporting = false, exportResult = res, exportFormat = format) }
-            } catch (e: Exception) {
-                val msg = e.message ?: "data.export failed"
-                _uiState.update {
-                    it.copy(isExporting = false, error = msg, exportError = msg)
+            safeCall { api.dataExport(format) }
+                .onSuccess { res ->
+                    _uiState.update {
+                        it.copy(isExporting = false, exportResult = res, exportFormat = format, error = null)
+                    }
+                }.onFailure { err ->
+                    val msg = err.userFacingError("SettingsViewModel", "data.export")
+                    _uiState.update {
+                        it.copy(isExporting = false, error = msg, exportError = msg)
+                    }
                 }
-            }
         }
     }
 
     fun deleteAllHistory() {
         vmScope.launch {
             _uiState.update { it.copy(isDeleting = true, error = null, deletedCount = null) }
-            try {
-                val res = api.sessionsDelete(all = true)
-                _uiState.update { it.copy(isDeleting = false, deletedCount = res.deleted) }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(isDeleting = false, error = e.message ?: "sessions.delete failed")
+            safeCall { api.sessionsDelete(all = true) }
+                .onSuccess { res ->
+                    _uiState.update { it.copy(isDeleting = false, deletedCount = res.deleted, error = null) }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(isDeleting = false, error = err.userFacingError("SettingsViewModel", "sessions.delete"))
+                    }
                 }
-            }
         }
     }
 
@@ -238,13 +272,13 @@ class SettingsViewModel(
     private fun patchSettings(patch: JsonObject) {
         vmScope.launch {
             _uiState.update { it.copy(error = null) }
-            try {
-                val updated = api.settingsSet(patch)
-                _uiState.update { it.copy(settings = updated) }
-                onSettingsUpdated(updated)
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "settings.set failed") }
-            }
+            safeCall { api.settingsSet(patch) }
+                .onSuccess { updated ->
+                    _uiState.update { it.copy(settings = updated, error = null) }
+                    onSettingsUpdated(updated)
+                }.onFailure { err ->
+                    _uiState.update { it.copy(error = err.userFacingError("SettingsViewModel", "settings.set")) }
+                }
         }
     }
 }

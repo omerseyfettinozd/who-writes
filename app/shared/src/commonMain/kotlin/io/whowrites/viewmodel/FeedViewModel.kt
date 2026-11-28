@@ -89,18 +89,27 @@ class FeedViewModel(
     init {
         observeConnection()
         observeEvents()
-        if (api.connection.value is ClientConnection.Connected) {
-            refresh()
-        }
     }
 
     private fun observeConnection() {
         vmScope.launch {
             api.connection.collect { conn ->
-                if (conn is ClientConnection.Connected) {
-                    refresh()
-                } else if (conn is ClientConnection.Failed) {
-                    _uiState.update { it.copy(isLoading = false, error = conn.reason) }
+                when (conn) {
+                    is ClientConnection.Connected -> {
+                        _uiState.update { it.copy(error = null) }
+                        refresh()
+                    }
+                    is ClientConnection.Connecting -> {
+                        _uiState.update { it.copy(error = null) }
+                    }
+                    is ClientConnection.Failed -> {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                error = connectionFailureMessage("FeedViewModel", conn.reason),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -187,14 +196,15 @@ class FeedViewModel(
 
         vmScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
-            try {
-                val res = api.sessionsList(
+            safeCall {
+                api.sessionsList(
                     filter = state.filter.apiValue,
                     query = state.query.trim().ifEmpty { null },
                     before = cursor,
                     beforeId = state.nextBeforeId,
                     limit = PAGE_SIZE,
                 )
+            }.onSuccess { res ->
                 _uiState.update { current ->
                     val existingIds = current.items.mapTo(HashSet()) { it.id }
                     val merged = current.items + res.items.filter { it.id !in existingIds }
@@ -206,11 +216,11 @@ class FeedViewModel(
                         error = null,
                     )
                 }
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
                     it.copy(
                         isLoadingMore = false,
-                        error = e.message ?: "sessions.list failed",
+                        error = err.userFacingError("FeedViewModel", "sessions.list.more"),
                     )
                 }
             }
@@ -219,20 +229,22 @@ class FeedViewModel(
 
     fun deleteSession(sessionId: String) {
         vmScope.launch {
-            try {
+            safeCall {
                 api.sessionsDelete(ids = listOf(sessionId))
+            }.onSuccess {
                 _uiState.update { state ->
                     val updatedLive = state.liveSessions.filterNot { it.id == sessionId }
                     state.copy(
                         items = state.items.filterNot { it.id == sessionId },
                         liveSessions = updatedLive,
                         selectedSessionId = if (state.selectedSessionId == sessionId) null else state.selectedSessionId,
+                        error = null,
                     )
                 }
                 syncLiveTicker()
                 refreshOverview()
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "sessions.delete failed") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(error = err.userFacingError("FeedViewModel", "sessions.delete")) }
             }
         }
     }
@@ -279,12 +291,13 @@ class FeedViewModel(
         loadJob = vmScope.launch {
             val current = _uiState.value
             _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
-                val res = api.sessionsList(
+            safeCall {
+                api.sessionsList(
                     filter = current.filter.apiValue,
                     query = current.query.trim().ifEmpty { null },
                     limit = PAGE_SIZE,
                 )
+            }.onSuccess { res ->
                 val sorted = res.items.sortedByDescending { it.startedAt }
                 _uiState.update { state ->
                     val openFromPage = sorted.filter { it.isOpen }
@@ -304,11 +317,11 @@ class FeedViewModel(
                     )
                 }
                 syncLiveTicker()
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = e.message ?: "sessions.list failed",
+                        error = err.userFacingError("FeedViewModel", "sessions.list"),
                     )
                 }
             }
@@ -317,21 +330,25 @@ class FeedViewModel(
 
     private fun refreshLiveSessions() {
         vmScope.launch {
-            runCatching {
+            safeCall {
                 api.sessionsList(filter = FeedFilter.LIVE.apiValue, limit = PAGE_SIZE)
             }.onSuccess { res ->
                 val open = res.items.filter { it.isOpen }.sortedByDescending { it.startedAt }
                 _uiState.update { it.copy(liveSessions = open, nowMs = clock()) }
                 syncLiveTicker()
+            }.onFailure { err ->
+                logCoreError("FeedViewModel", "sessions.list.live", err)
             }
         }
     }
 
     private fun refreshOverview() {
         vmScope.launch {
-            runCatching { api.statsOverview() }
+            safeCall { api.statsOverview() }
                 .onSuccess { overview ->
                     _uiState.update { it.copy(overview = overview) }
+                }.onFailure { err ->
+                    logCoreError("FeedViewModel", "stats.overview", err)
                 }
         }
     }

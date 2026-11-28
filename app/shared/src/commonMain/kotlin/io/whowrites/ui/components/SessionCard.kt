@@ -500,7 +500,7 @@ fun SessionBubbleCard(
     Box(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.86f)
+                .fillMaxWidth()
                 .onSizeChanged { bubbleWidthPx = it.width }
                 .clip(bubbleShape)
                 .background(containerColor)
@@ -546,7 +546,15 @@ fun SessionBubbleCard(
                 )
                 .padding(horizontal = Dimens.Space12, vertical = Dimens.Space8),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                verticalAlignment = Alignment.Top,
+            ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 if (showSender) {
                     Text(
                         text = senderName,
@@ -582,21 +590,11 @@ fun SessionBubbleCard(
                             color = TarcinDark,
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space10),
-                    ) {
-                        Text(
-                            text = durationLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = TarcinBodyText,
-                        )
-                        Text(
-                            text = formatClockTime(session.startedAt),
-                            fontSize = 12.sp,
-                            color = TarcinDark,
-                        )
-                    }
+                    Text(
+                        text = durationLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TarcinBodyText,
+                    )
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -614,15 +612,24 @@ fun SessionBubbleCard(
                         )
                         if (isLive) {
                             TypingDots(color = KahvePrimary)
-                        } else {
-                            Text(
-                                text = formatClockTime(session.startedAt),
-                                fontSize = 12.sp,
-                                color = MutedText,
-                            )
                         }
                     }
                 }
+            }
+            Box(
+                modifier = Modifier.widthIn(min = 44.dp),
+                contentAlignment = Alignment.TopEnd,
+            ) {
+                if (!isLive || isAbandoned) {
+                    Text(
+                        text = formatClockTime(session.startedAt),
+                        fontSize = 12.sp,
+                        color = if (isAbandoned) TarcinDark else MutedText,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                    )
+                }
+            }
             }
         }
 

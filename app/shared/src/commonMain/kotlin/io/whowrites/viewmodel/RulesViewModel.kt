@@ -47,22 +47,34 @@ class RulesViewModel(
     private val _uiState = MutableStateFlow(RulesUiState())
     val uiState: StateFlow<RulesUiState> = _uiState.asStateFlow()
 
+    private var lastRuleError: String? = null
+    private var refreshJob: kotlinx.coroutines.Job? = null
+
     init {
         observeConnection()
         observeEvents()
         observeRuleStore()
-        if (api.connection.value is ClientConnection.Connected) {
-            refresh()
-        }
     }
 
     private fun observeConnection() {
         vmScope.launch {
             api.connection.collect { conn ->
-                if (conn is ClientConnection.Connected) {
-                    refresh()
-                } else if (conn is ClientConnection.Failed) {
-                    _uiState.update { it.copy(isLoading = false, error = conn.reason) }
+                when (conn) {
+                    is ClientConnection.Connected -> {
+                        _uiState.update { it.copy(error = null) }
+                        refresh()
+                    }
+                    is ClientConnection.Connecting -> {
+                        _uiState.update { it.copy(error = null) }
+                    }
+                    is ClientConnection.Failed -> {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                error = connectionFailureMessage("RulesViewModel", conn.reason),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -82,11 +94,13 @@ class RulesViewModel(
         vmScope.launch {
             rules.state.collect { store ->
                 val list = store.rules
+                val previousRuleError = lastRuleError
+                lastRuleError = store.error
                 _uiState.update { current ->
                     current.copy(
                         settings = store.settings,
                         rules = list,
-                        error = store.error ?: current.error,
+                        error = store.error ?: current.error.takeUnless { it != null && it == previousRuleError },
                     )
                 }
                 resolveMissingTitles(list)
@@ -95,10 +109,12 @@ class RulesViewModel(
     }
 
     fun refresh() {
-        vmScope.launch {
+        refreshJob?.cancel()
+        refreshJob = vmScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
+            safeCall {
                 rules.refresh(throwOnError = true, refreshSettings = true)
+            }.onSuccess {
                 val store = rules.state.value
                 _uiState.update {
                     it.copy(
@@ -110,9 +126,9 @@ class RulesViewModel(
                 }
                 onSettingsUpdated(store.settings)
                 loadTitles(store.rules)
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, error = e.message ?: "Failed to load rules")
+                    it.copy(isLoading = false, error = err.userFacingError("RulesViewModel", "rules.refresh"))
                 }
             }
         }
@@ -168,16 +184,17 @@ class RulesViewModel(
     private fun patchSettings(patch: JsonObject) {
         vmScope.launch {
             _uiState.update { it.copy(isSaving = true, error = null) }
-            try {
-                val updated = api.settingsSet(patch)
+            safeCall {
+                api.settingsSet(patch)
+            }.onSuccess { updated ->
                 rules.updateSettings(updated)
                 _uiState.update {
                     it.copy(settings = updated, isSaving = false, error = null)
                 }
                 onSettingsUpdated(updated)
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isSaving = false, error = e.message ?: "settings.set failed")
+                    it.copy(isSaving = false, error = err.userFacingError("RulesViewModel", "settings.set"))
                 }
             }
         }
@@ -188,7 +205,7 @@ class RulesViewModel(
         vmScope.launch {
             val titles = HashMap<String, String>()
             for (kind in listOf("contact", "group")) {
-                runCatching {
+                safeCall {
                     var offset = 0
                     var pages = 0
                     while (pages < MAX_TITLE_PAGES) {
@@ -198,12 +215,16 @@ class RulesViewModel(
                         pages++
                         if (res.items.isEmpty() || offset >= res.total) break
                     }
+                }.onFailure { err ->
+                    logCoreError("RulesViewModel", "chats.list.titles", err)
                 }
             }
             for (rule in currentRules) {
                 for (id in listOf(rule.groupId, rule.contactId)) {
                     if (id.isNotBlank() && id !in titles) {
-                        runCatching { api.chatsGet(id) }.onSuccess { titles[id] = it.title }
+                        safeCall { api.chatsGet(id) }
+                            .onSuccess { titles[id] = it.title }
+                            .onFailure { err -> logCoreError("RulesViewModel", "chats.get.title", err) }
                     }
                 }
             }
@@ -220,7 +241,9 @@ class RulesViewModel(
         vmScope.launch {
             val resolved = HashMap<String, String>()
             for (id in missingIds) {
-                runCatching { api.chatsGet(id) }.onSuccess { resolved[id] = it.title }
+                safeCall { api.chatsGet(id) }
+                    .onSuccess { resolved[id] = it.title }
+                    .onFailure { err -> logCoreError("RulesViewModel", "chats.get.missingTitle", err) }
             }
             if (resolved.isNotEmpty()) {
                 _uiState.update { it.copy(titlesById = it.titlesById + resolved) }

@@ -99,6 +99,7 @@ import io.whowrites.ui.components.ActivityHeatmap
 import io.whowrites.ui.components.Avatar
 import io.whowrites.ui.components.ChatDetailTopBar
 import io.whowrites.ui.components.CoreErrorCard
+import io.whowrites.ui.components.SubtitleWithSavedMarker
 import io.whowrites.ui.components.GroupedCardRow
 import io.whowrites.ui.components.LiveTypingStrip
 import io.whowrites.ui.components.ModeCard
@@ -724,12 +725,10 @@ private fun MemberRow(member: MemberStat, onClick: () -> Unit) {
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = memberSubtitle,
+            SubtitleWithSavedMarker(
+                subtitle = memberSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MutedText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (counters.text.isNotEmpty()) {
                 Text(
@@ -777,12 +776,10 @@ private fun MemberModeSheet(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = memberSubtitle,
+                SubtitleWithSavedMarker(
+                    subtitle = memberSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

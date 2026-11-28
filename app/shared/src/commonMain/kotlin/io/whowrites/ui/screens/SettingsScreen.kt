@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -145,7 +147,10 @@ import io.whowrites.ui.components.WwSecondaryButton
 import io.whowrites.ui.theme.Dimens
 import io.whowrites.ui.theme.DividerLine
 import io.whowrites.ui.theme.ErrorRed
+import io.whowrites.ui.components.localizedCoreError
 import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KurabiyeContainer
+import io.whowrites.ui.theme.OnPrimaryCream
 import io.whowrites.ui.theme.HealthyCellBg
 import io.whowrites.ui.theme.HealthyContainer
 import io.whowrites.ui.theme.HealthyOnContainer
@@ -245,7 +250,7 @@ fun SettingsScreen(
         }
     }
 
-    val exportErrorText = uiState.exportError?.let { stringResource(Res.string.settings_export_error, it) }
+    val exportErrorText = uiState.exportError?.let { stringResource(Res.string.settings_export_error, localizedCoreError(it).orEmpty()) }
     LaunchedEffect(uiState.exportResult, uiState.exportError) {
         val content = uiState.exportResult?.content
         if (content != null) {
@@ -799,7 +804,15 @@ fun SettingsScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(Dimens.Space16),
-        )
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = EspressoText,
+                contentColor = OnPrimaryCream,
+                actionColor = KurabiyeContainer,
+                shape = RoundedCornerShape(Dimens.Space12),
+            )
+        }
     }
 
     if (showLogoutDialog) {

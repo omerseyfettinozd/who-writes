@@ -64,9 +64,6 @@ class ChatsViewModel(
         observeConnection()
         observeEvents()
         observeRules()
-        if (api.connection.value is ClientConnection.Connected) {
-            refresh()
-        }
     }
 
     private fun observeRules() {
@@ -86,10 +83,22 @@ class ChatsViewModel(
     private fun observeConnection() {
         vmScope.launch {
             api.connection.collect { conn ->
-                if (conn is ClientConnection.Connected) {
-                    refresh()
-                } else if (conn is ClientConnection.Failed) {
-                    _uiState.update { it.copy(isLoading = false, error = conn.reason) }
+                when (conn) {
+                    is ClientConnection.Connected -> {
+                        _uiState.update { it.copy(error = null) }
+                        refresh()
+                    }
+                    is ClientConnection.Connecting -> {
+                        _uiState.update { it.copy(error = null) }
+                    }
+                    is ClientConnection.Failed -> {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                error = connectionFailureMessage("ChatsViewModel", conn.reason),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -150,12 +159,12 @@ class ChatsViewModel(
         val activeOnly = _uiState.value.activeOnly
         countsJob?.cancel()
         countsJob = vmScope.launch {
-            val people = runCatching {
+            val people = safeCall {
                 api.chatsList(kind = ChatsSegment.PEOPLE.kind, activeOnly = activeOnly, limit = 1, offset = 0).total
-            }.getOrNull()
-            val groups = runCatching {
+            }.onFailure { logCoreError("ChatsViewModel", "chats.list.peopleCount", it) }.getOrNull()
+            val groups = safeCall {
                 api.chatsList(kind = ChatsSegment.GROUPS.kind, activeOnly = activeOnly, limit = 1, offset = 0).total
-            }.getOrNull()
+            }.onFailure { logCoreError("ChatsViewModel", "chats.list.groupsCount", it) }.getOrNull()
             _uiState.update { state ->
                 if (state.activeOnly != activeOnly) {
                     state
@@ -174,14 +183,15 @@ class ChatsViewModel(
         val state = _uiState.value
         loadJob = vmScope.launch {
             _uiState.update { it.copy(isLoading = true, isLoadingMore = false, error = null) }
-            try {
-                val res = api.chatsList(
+            safeCall {
+                api.chatsList(
                     kind = state.segment.kind,
                     activeOnly = state.activeOnly,
                     query = state.query.trim().ifEmpty { null },
                     limit = PAGE_SIZE,
                     offset = 0,
                 )
+            }.onSuccess { res ->
                 val store = rules.state.value
                 _uiState.update {
                     it.copy(
@@ -192,9 +202,9 @@ class ChatsViewModel(
                         nowMs = clock(),
                     )
                 }
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, error = e.message ?: "chats.list failed")
+                    it.copy(isLoading = false, error = err.userFacingError("ChatsViewModel", "chats.list"))
                 }
             }
         }
@@ -206,14 +216,15 @@ class ChatsViewModel(
         val generation = loadJob
         vmScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
-            try {
-                val res = api.chatsList(
+            safeCall {
+                api.chatsList(
                     kind = state.segment.kind,
                     activeOnly = state.activeOnly,
                     query = state.query.trim().ifEmpty { null },
                     limit = PAGE_SIZE,
                     offset = state.items.size,
                 )
+            }.onSuccess { res ->
                 val store = rules.state.value
                 _uiState.update { current ->
                     if (loadJob !== generation) {
@@ -225,12 +236,13 @@ class ChatsViewModel(
                             items = current.items + incoming,
                             total = res.total,
                             isLoadingMore = false,
+                            error = null,
                         )
                     }
                 }
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoadingMore = false, error = e.message ?: "chats.list failed")
+                    it.copy(isLoadingMore = false, error = err.userFacingError("ChatsViewModel", "chats.list.more"))
                 }
             }
         }

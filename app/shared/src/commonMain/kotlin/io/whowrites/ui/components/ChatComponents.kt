@@ -61,6 +61,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import io.whowrites.shared.resources.chat_badge_sessions
+import org.jetbrains.compose.resources.pluralStringResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -375,13 +379,12 @@ fun ChatCard(
                 }
 
                 if (subtitleText.isNotBlank()) {
-                    Text(
-                        text = subtitleText,
+                    SubtitleWithSavedMarker(
+                        subtitle = subtitleText,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (lastLine != null) stateTextColor(chat.lastState) else MutedText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),
+                        maxLines = 2,
                     )
                 }
 
@@ -437,15 +440,21 @@ fun ChatCard(
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp,
                             ) {
+                                val sessionsText = pluralStringResource(
+                                    Res.plurals.chat_badge_sessions,
+                                    chat.total,
+                                    chat.total,
+                                )
                                 Box(
                                     modifier = Modifier
                                         .widthIn(min = 24.dp)
                                         .height(22.dp)
-                                        .padding(horizontal = 7.dp),
+                                        .padding(horizontal = 8.dp)
+                                        .semantics { contentDescription = sessionsText },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = chat.total.toString(),
+                                        text = sessionsText,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = OnPrimaryContainerBrown,
@@ -479,6 +488,99 @@ fun ChatCard(
             )
         }
     }
+}
+
+/** Label the core appends to subtitles of contacts that are not in the address book. */
+const val NOT_SAVED_LABEL = "Rehberde kayıtlı değil"
+
+/** Splits the core subtitle into the plain text and whether it carried the not-in-contacts marker. */
+fun splitNotSavedLabel(subtitle: String): Pair<String, Boolean> {
+    if (!subtitle.contains(NOT_SAVED_LABEL)) return subtitle to false
+    val cleaned = subtitle
+        .replace(" · $NOT_SAVED_LABEL", "")
+        .replace(NOT_SAVED_LABEL, "")
+        .trim()
+        .trimEnd('·')
+        .trim()
+    return cleaned to true
+}
+
+/** The single small pill used everywhere for "not in contacts". */
+@Composable
+fun NotInContactsPill(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = LatteSurfaceVariant,
+        shape = Shapes.Pill,
+        border = BorderStroke(Dimens.BorderWidth, CardOutline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PersonOff,
+                contentDescription = null,
+                tint = MutedText,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = stringResource(Res.string.detail_unsaved_cd),
+                style = MaterialTheme.typography.labelSmall,
+                color = MutedText,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Subtitle text followed by the not-in-contacts pill when the core marked it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SubtitleWithSavedMarker(
+    subtitle: String,
+    style: androidx.compose.ui.text.TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+) {
+    val (text, unsaved) = splitNotSavedLabel(subtitle)
+    if (!unsaved) {
+        if (text.isNotBlank()) {
+            Text(text = text, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        }
+        return
+    }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (text.isNotBlank()) {
+            Text(text = text, style = style, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        }
+        NotInContactsPill()
+    }
+}
+
+/** 20sp title that wraps up to three lines and drops to 18sp before it ever truncates. */
+@Composable
+fun AutoShrinkTitle(text: String, modifier: Modifier = Modifier) {
+    val base = MaterialTheme.typography.titleLarge
+    var small by remember(text) { mutableStateOf(false) }
+    Text(
+        text = text,
+        style = if (small) base.copy(fontSize = 18.sp, lineHeight = 24.sp) else base,
+        color = EspressoText,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+        onTextLayout = { if (it.hasVisualOverflow && !small) small = true },
+    )
 }
 
 /**
@@ -538,40 +640,9 @@ fun ChatDetailTopBar(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = displayTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = EspressoText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AutoShrinkTitle(text = displayTitle)
                 if (showUnsavedIcon) {
-                    Surface(
-                        color = LatteSurfaceVariant,
-                        shape = Shapes.Pill,
-                        border = BorderStroke(Dimens.BorderWidth, CardOutline),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PersonOff,
-                                contentDescription = null,
-                                tint = MutedText,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Text(
-                                text = stringResource(Res.string.detail_unsaved_cd),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedText,
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                    NotInContactsPill()
                 }
                 if (displaySubtitle.isNotBlank()) {
                     Text(

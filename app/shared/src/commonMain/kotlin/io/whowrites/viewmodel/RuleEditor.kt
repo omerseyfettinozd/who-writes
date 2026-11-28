@@ -5,6 +5,7 @@ import io.whowrites.core.JsonRpcCodec
 import io.whowrites.model.Rule
 import io.whowrites.model.RuleMode
 import io.whowrites.model.Settings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -120,14 +121,18 @@ class RuleEditor(
             val fetchedRules = if (throwOnError) {
                 api.rulesList().items
             } else {
-                runCatching { api.rulesList().items }.getOrNull()
+                safeCall { api.rulesList().items }
+                    .onFailure { logCoreError("RuleEditor", "rules.list", it) }
+                    .getOrNull()
             }
             val fetchedSettings = if (!refreshSettings) {
                 null
             } else if (throwOnError) {
                 api.settingsGet()
             } else {
-                runCatching { api.settingsGet() }.getOrNull()
+                safeCall { api.settingsGet() }
+                    .onFailure { logCoreError("RuleEditor", "settings.get", it) }
+                    .getOrNull()
             }
             if (fetchedRules == null && fetchedSettings == null) return
 
@@ -155,7 +160,7 @@ class RuleEditor(
                     rulesByKey = nextMap,
                     settings = fetchedSettings ?: current.settings,
                     isLoaded = current.isLoaded || fetchedRules != null,
-                    error = if (throwOnError) null else current.error,
+                    error = if (throwOnError || fetchedRules != null) null else current.error,
                 )
             }
         }
@@ -347,37 +352,46 @@ class RuleEditor(
             return true
         }
 
-        return try {
-            api.rulesDelete(targetId)
-            endInflight(key)
-            if (mySeq > (confirmedSeqByKey[key] ?: 0L)) {
-                confirmedSeqByKey[key] = mySeq
-                confirmedByKey[key] = null
-            }
-            if (latestSeqByKey[key] == mySeq) {
-                _state.update { s ->
-                    s.copy(
-                        rulesByKey = s.rulesByKey - key,
-                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
-                    )
-                }
-            }
-            true
-        } catch (e: Exception) {
-            endInflight(key)
-            if (latestSeqByKey[key] == mySeq) {
-                val rollback = confirmedByKey[key]
-                _state.update { s ->
-                    val restored = if (rollback != null) s.rulesByKey + (key to rollback) else s.rulesByKey - key
-                    s.copy(
-                        rulesByKey = restored,
-                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
-                        error = e.message ?: "rules.delete failed",
-                    )
-                }
-            }
-            false
+        val result = try {
+            safeCall { api.rulesDelete(targetId) }
+        } catch (e: CancellationException) {
+            rollbackOnCancel(key, mySeq)
+            throw e
         }
+        return result.fold(
+            onSuccess = {
+                endInflight(key)
+                if (mySeq > (confirmedSeqByKey[key] ?: 0L)) {
+                    confirmedSeqByKey[key] = mySeq
+                    confirmedByKey[key] = null
+                }
+                if (latestSeqByKey[key] == mySeq) {
+                    _state.update { s ->
+                        s.copy(
+                            rulesByKey = s.rulesByKey - key,
+                            pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                            error = null,
+                        )
+                    }
+                }
+                true
+            },
+            onFailure = { err ->
+                endInflight(key)
+                if (latestSeqByKey[key] == mySeq) {
+                    val rollback = confirmedByKey[key]
+                    _state.update { s ->
+                        val restored = if (rollback != null) s.rulesByKey + (key to rollback) else s.rulesByKey - key
+                        s.copy(
+                            rulesByKey = restored,
+                            pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                            error = err.userFacingError("RuleEditor", "rules.delete"),
+                        )
+                    }
+                }
+                false
+            },
+        )
     }
 
     suspend fun deleteById(ruleId: String): Boolean {
@@ -385,13 +399,16 @@ class RuleEditor(
         if (entry != null) {
             return clear(entry.key.groupId, entry.key.contactId)
         }
-        return try {
-            api.rulesDelete(ruleId)
-            true
-        } catch (e: Exception) {
-            _state.update { it.copy(error = e.message ?: "rules.delete failed") }
-            false
-        }
+        return safeCall { api.rulesDelete(ruleId) }.fold(
+            onSuccess = {
+                _state.update { it.copy(error = null) }
+                true
+            },
+            onFailure = { err ->
+                _state.update { it.copy(error = err.userFacingError("RuleEditor", "rules.delete")) }
+                false
+            },
+        )
     }
 
     fun launchSetMode(
@@ -502,43 +519,67 @@ class RuleEditor(
 
     private suspend fun commitRuleUpdate(key: RuleKey, optimistic: Rule): Rule? {
         val mySeq = beginOptimistic(key = key, nextRule = optimistic)
-        return try {
-            val saved = api.rulesSet(optimistic)
-            val stillLatest = latestSeqByKey[key] == mySeq
-            val desiredAfter = _state.value.rulesByKey[key]
-            if (!stillLatest && desiredAfter == null && saved.id != null) {
-                runCatching { api.rulesDelete(saved.id) }
+        val result = try {
+            safeCall { api.rulesSet(optimistic) }
+        } catch (e: CancellationException) {
+            rollbackOnCancel(key, mySeq)
+            throw e
+        }
+        return result.fold(
+            onSuccess = { saved ->
+                val stillLatest = latestSeqByKey[key] == mySeq
+                val desiredAfter = _state.value.rulesByKey[key]
+                if (!stillLatest && desiredAfter == null && saved.id != null) {
+                    safeCall { api.rulesDelete(saved.id) }
+                        .onFailure { logCoreError("RuleEditor", "rules.delete.orphan", it) }
+                    endInflight(key)
+                    return null
+                }
+                if (mySeq > (confirmedSeqByKey[key] ?: 0L)) {
+                    confirmedSeqByKey[key] = mySeq
+                    confirmedByKey[key] = saved
+                }
                 endInflight(key)
-                return null
-            }
-            if (mySeq > (confirmedSeqByKey[key] ?: 0L)) {
-                confirmedSeqByKey[key] = mySeq
-                confirmedByKey[key] = saved
-            }
-            endInflight(key)
-            if (latestSeqByKey[key] == mySeq) {
-                _state.update { s ->
-                    s.copy(
-                        rulesByKey = s.rulesByKey + (key to saved),
-                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
-                    )
+                if (latestSeqByKey[key] == mySeq) {
+                    _state.update { s ->
+                        s.copy(
+                            rulesByKey = s.rulesByKey + (key to saved),
+                            pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                            error = null,
+                        )
+                    }
                 }
-            }
-            saved
-        } catch (e: Exception) {
-            endInflight(key)
-            if (latestSeqByKey[key] == mySeq) {
-                val rollback = confirmedByKey[key]
-                _state.update { s ->
-                    val nextMap = if (rollback != null) s.rulesByKey + (key to rollback) else s.rulesByKey - key
-                    s.copy(
-                        rulesByKey = nextMap,
-                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
-                        error = e.message ?: "rules.set failed",
-                    )
+                saved
+            },
+            onFailure = { err ->
+                endInflight(key)
+                if (latestSeqByKey[key] == mySeq) {
+                    val rollback = confirmedByKey[key]
+                    _state.update { s ->
+                        val nextMap = if (rollback != null) s.rulesByKey + (key to rollback) else s.rulesByKey - key
+                        s.copy(
+                            rulesByKey = nextMap,
+                            pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                            error = err.userFacingError("RuleEditor", "rules.set"),
+                        )
+                    }
                 }
+                null
+            },
+        )
+    }
+
+    private fun rollbackOnCancel(key: RuleKey, mySeq: Long) {
+        endInflight(key)
+        if (latestSeqByKey[key] == mySeq) {
+            val rollback = confirmedByKey[key]
+            _state.update { s ->
+                val restored = if (rollback != null) s.rulesByKey + (key to rollback) else s.rulesByKey - key
+                s.copy(
+                    rulesByKey = restored,
+                    pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                )
             }
-            null
         }
     }
 

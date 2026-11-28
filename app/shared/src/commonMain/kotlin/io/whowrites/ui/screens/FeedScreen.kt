@@ -109,6 +109,7 @@ import io.whowrites.util.formatDayHeader
 import io.whowrites.util.formatRemainingPause
 import io.whowrites.util.groupFeedSessionsByDay
 import io.whowrites.util.senderDisplayName
+import io.whowrites.viewmodel.CoreErrors
 import io.whowrites.viewmodel.FeedEmptyState
 import io.whowrites.viewmodel.FeedFilter
 import io.whowrites.viewmodel.FeedUiState
@@ -560,7 +561,7 @@ private fun FeedListPane(
                 .fillMaxWidth()
                 .padding(horizontal = screenPadding),
         ) {
-            val errorMsg = uiState.error ?: rulesState.error ?: (connection as? ClientConnection.Failed)?.reason
+            val errorMsg = uiState.error ?: rulesState.error ?: (connection as? ClientConnection.Failed)?.let { CoreErrors.CORE_CONNECTION }
             if (errorMsg != null) {
                 CoreErrorCard(
                     message = errorMsg,

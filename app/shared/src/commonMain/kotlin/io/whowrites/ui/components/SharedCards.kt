@@ -44,7 +44,12 @@ import io.whowrites.shared.resources.action_cancel
 import io.whowrites.shared.resources.action_confirm
 import io.whowrites.shared.resources.action_retry
 import io.whowrites.shared.resources.contact_rule_card_title
+import io.whowrites.shared.resources.error_already_paired
 import io.whowrites.shared.resources.error_core_connection
+import io.whowrites.shared.resources.error_invalid_request
+import io.whowrites.shared.resources.error_unpaired
+import io.whowrites.shared.resources.error_whatsapp
+import io.whowrites.viewmodel.CoreErrors
 import io.whowrites.shared.resources.mode_all
 import io.whowrites.shared.resources.mode_contact_setting_in_use
 import io.whowrites.shared.resources.mode_default_in_use
@@ -233,6 +238,20 @@ fun WwDangerButton(
 /**
  * Error card with #C7867E border and Retry button.
  */
+/**
+ * Maps the ViewModel-level error constants to localized (tr/en) resources.
+ * Raw exception text never reaches the UI; unknown values fall back to the generic connection error.
+ */
+@Composable
+fun localizedCoreError(message: String?): String? = when (message) {
+    null -> null
+    CoreErrors.WHATSAPP_ERROR -> stringResource(Res.string.error_whatsapp)
+    CoreErrors.INVALID_REQUEST -> stringResource(Res.string.error_invalid_request)
+    CoreErrors.UNPAIRED -> stringResource(Res.string.error_unpaired)
+    CoreErrors.ALREADY_PAIRED -> stringResource(Res.string.error_already_paired)
+    else -> stringResource(Res.string.error_core_connection)
+}
+
 @Composable
 fun CoreErrorCard(
     message: String?,
@@ -260,9 +279,10 @@ fun CoreErrorCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = EspressoText,
                 )
-                if (!message.isNullOrBlank()) {
+                val detail = localizedCoreError(message)
+                if (!detail.isNullOrBlank() && message != CoreErrors.CORE_CONNECTION) {
                     Text(
-                        text = message,
+                        text = detail,
                         style = MaterialTheme.typography.bodySmall,
                         color = SecondaryText,
                     )

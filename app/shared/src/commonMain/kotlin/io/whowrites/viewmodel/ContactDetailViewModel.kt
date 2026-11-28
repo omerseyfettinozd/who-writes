@@ -2,6 +2,7 @@ package io.whowrites.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.whowrites.core.ClientConnection
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
 import io.whowrites.core.RpcException
@@ -65,8 +66,37 @@ class ContactDetailViewModel(
 
     private var loadJob: Job? = null
     private var tickerJob: Job? = null
+    private var lastRuleError: String? = null
 
     init {
+        vmScope.launch {
+            api.connection.collect { conn ->
+                when (conn) {
+                    is ClientConnection.Connected -> {
+                        val state = _uiState.value
+                        if (state.contactId.isNotBlank() && (state.error != null || (state.stats == null && !state.isLoading))) {
+                            _uiState.update { it.copy(error = null) }
+                            reload()
+                        } else if (state.error != null) {
+                            _uiState.update { it.copy(error = null) }
+                        }
+                    }
+                    is ClientConnection.Connecting -> {
+                        _uiState.update { it.copy(error = null) }
+                    }
+                    is ClientConnection.Failed -> {
+                        if (_uiState.value.contactId.isNotBlank()) {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = connectionFailureMessage("ContactDetailViewModel", conn.reason),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         vmScope.launch {
             api.events.collect { event ->
                 if (event is CoreEvent.SessionUpsert) {
@@ -110,7 +140,7 @@ class ContactDetailViewModel(
                     nowMs = clock(),
                 )
             }
-            try {
+            safeCall {
                 val chat = fetchChatSummary(contactId, summary)
                 val stats = api.statsContact(contactId)
                 rules.refresh(throwOnError = false, refreshSettings = true)
@@ -148,9 +178,9 @@ class ContactDetailViewModel(
                     )
                 }
                 syncTicker()
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoading = false, error = e.message ?: "Failed to load contact details")
+                    it.copy(isLoading = false, error = err.userFacingError("ContactDetailViewModel", "load"))
                 }
             }
         }
@@ -165,16 +195,13 @@ class ContactDetailViewModel(
     }
 
     private suspend fun fetchChatSummary(contactId: String, fallback: ChatSummary?): ChatSummary {
-        return try {
-            api.chatsGet(contactId)
-        } catch (e: RpcException) {
-            if (e.code == METHOD_NOT_FOUND) {
+        return safeCall { api.chatsGet(contactId) }.getOrElse { err ->
+            if (err is RpcException && err.code == METHOD_NOT_FOUND) {
                 fallback ?: ChatSummary(id = contactId, title = stripJidDomain(contactId))
             } else {
-                fallback ?: throw e
+                logCoreError("ContactDetailViewModel", "chats.get", err)
+                fallback ?: throw err
             }
-        } catch (e: Exception) {
-            fallback ?: throw e
         }
     }
 
@@ -185,13 +212,14 @@ class ContactDetailViewModel(
 
         vmScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
-            try {
-                val res = api.sessionsList(
+            safeCall {
+                api.sessionsList(
                     chatId = state.contactId,
                     before = cursor,
                     beforeId = state.nextBeforeId,
                     limit = PAGE_SIZE,
                 )
+            }.onSuccess { res ->
                 _uiState.update { current ->
                     val existing = current.sessions.mapTo(HashSet()) { it.id }
                     val merged = (current.sessions + res.items.filter { it.id !in existing })
@@ -201,11 +229,12 @@ class ContactDetailViewModel(
                         nextBefore = res.nextBefore,
                         nextBeforeId = res.nextBeforeId,
                         isLoadingMore = false,
+                        error = null,
                     )
                 }
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
-                    it.copy(isLoadingMore = false, error = e.message ?: "sessions.list failed")
+                    it.copy(isLoadingMore = false, error = err.userFacingError("ContactDetailViewModel", "sessions.list"))
                 }
             }
         }
@@ -245,6 +274,8 @@ class ContactDetailViewModel(
         val key = RuleKey(groupId = "", contactId = contactId)
         val hasRuleUpdate = store.isLoaded || key in store.pendingKeys || key in store.rulesByKey
         val ruleFromStore = store.rulesByKey[key]
+        val previousRuleError = lastRuleError
+        lastRuleError = store.error
         _uiState.update { current ->
             val nextRule = if (hasRuleUpdate) ruleFromStore else current.rule
             current.copy(
@@ -257,21 +288,22 @@ class ContactDetailViewModel(
                         c
                     }
                 },
-                error = store.error ?: current.error,
+                error = store.error ?: current.error.takeUnless { it != null && it == previousRuleError },
             )
         }
     }
 
     fun deleteSession(sessionId: String) {
         vmScope.launch {
-            try {
+            safeCall {
                 api.sessionsDelete(ids = listOf(sessionId))
+            }.onSuccess {
                 _uiState.update { state ->
-                    state.copy(sessions = state.sessions.filterNot { it.id == sessionId })
+                    state.copy(sessions = state.sessions.filterNot { it.id == sessionId }, error = null)
                 }
                 refreshStats()
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "sessions.delete failed") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(error = err.userFacingError("ContactDetailViewModel", "sessions.delete")) }
             }
         }
     }
@@ -280,8 +312,9 @@ class ContactDetailViewModel(
         val id = _uiState.value.contactId
         if (id.isBlank()) return
         vmScope.launch {
-            runCatching { api.statsContact(id) }
+            safeCall { api.statsContact(id) }
                 .onSuccess { stats -> _uiState.update { it.copy(stats = stats) } }
+                .onFailure { err -> logCoreError("ContactDetailViewModel", "stats.contact", err) }
         }
     }
 

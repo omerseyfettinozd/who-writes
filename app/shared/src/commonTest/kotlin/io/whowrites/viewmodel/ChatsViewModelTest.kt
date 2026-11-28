@@ -4,6 +4,8 @@ import io.whowrites.core.CoreApi
 import io.whowrites.core.JsonRpcCodec
 import io.whowrites.model.ChatSummary
 import io.whowrites.model.ChatsResult
+import io.whowrites.core.RpcException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -15,6 +17,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -189,5 +192,29 @@ class ChatsViewModelTest {
         runCurrent()
         assertEquals(5, vm.uiState.value.activePeopleCount)
         assertEquals(1, vm.uiState.value.activeGroupCount)
+    }
+
+    @Test
+    fun cancelledLoadDoesNotProduceErrorState() = runTest {
+        val fake = FakeCoreClient()
+        fake.onCall("chats.list") { throw CancellationException("s52 was cancelled") }
+        val vm = ChatsViewModel(api = CoreApi(fake), scope = backgroundScope)
+        runCurrent()
+
+        assertNull(vm.uiState.value.error)
+    }
+
+    @Test
+    fun rpcErrorIsTurkishAndClearsAfterSuccessfulReload() = runTest {
+        val fake = FakeCoreClient()
+        fake.onCall("chats.list") { throw RpcException(1003, "raw english failure") }
+        val vm = ChatsViewModel(api = CoreApi(fake), scope = backgroundScope)
+        runCurrent()
+        assertEquals(CoreErrors.WHATSAPP_ERROR, vm.uiState.value.error)
+
+        fake.installChats()
+        vm.setSegment(ChatsSegment.GROUPS)
+        runCurrent()
+        assertNull(vm.uiState.value.error)
     }
 }

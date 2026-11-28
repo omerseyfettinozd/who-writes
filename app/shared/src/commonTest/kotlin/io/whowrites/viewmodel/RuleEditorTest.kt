@@ -179,7 +179,7 @@ class RuleEditorTest {
         val rolledBack = editor.state.value.resolve(contactId = contactId, isGroupChat = false)
         assertEquals(RuleMode.GHOST, rolledBack.selectedMode)
         assertTrue(rolledBack.vip)
-        assertTrue(editor.state.value.error!!.contains("network down"))
+        assertTrue(editor.state.value.error!! == CoreErrors.WHATSAPP_ERROR)
     }
 
     @Test
@@ -211,7 +211,7 @@ class RuleEditorTest {
         val rolledBack = editor.state.value.resolve(contactId = contactId, isGroupChat = false)
         assertFalse(rolledBack.hasOwnRule)
         assertEquals(RuleMode.ALL, rolledBack.selectedMode)
-        assertTrue(editor.state.value.error!!.contains("write failed"))
+        assertTrue(editor.state.value.error!! == CoreErrors.WHATSAPP_ERROR)
     }
 
     @Test

@@ -42,6 +42,10 @@
     <string name="empty_feed_filtered_subtitle">Filtreyi veya aramayı değiştir</string>
     <string name="empty_feed_clear_filters">Filtreyi temizle</string>
     <string name="error_core_connection">Çekirdeğe bağlanılamadı</string>
+    <string name="error_whatsapp">WhatsApp hatası</string>
+    <string name="error_invalid_request">Geçersiz istek</string>
+    <string name="error_unpaired">WhatsApp hesabı eşleşmemiş</string>
+    <string name="error_already_paired">WhatsApp hesabı zaten eşleşmiş</string>
 
     <!-- Feed -->
     <string name="feed_title">Akış</string>
@@ -313,7 +317,7 @@
     <string name="detail_no_activity_title">Sana birebir yazmadı</string>
     <string name="detail_no_activity_subtitle">Yazmaya başladığında istatistikler burada görünür.</string>
     <string name="detail_no_activity_from_group_subtitle">Grup etkinliği için grup sayfasına bak</string>
-    <string name="detail_vip_title">VIP — sessiz saatlerde de bildir</string>
+    <string name="detail_vip_title">VIP: sessiz saatlerde de bildirim</string>
     <string name="detail_history_title">Geçmiş</string>
     <string name="group_subtitle">%1$d üye · %2$d kişi yazdı</string>
     <string name="group_typing_now">Şimdi yazıyor</string>
@@ -378,6 +382,9 @@
     <string name="chat_badge_ghost">%1$d yazıp sildi</string>
 
     <string name="detail_sessions_count">%1$d oturum</string>
+    <plurals name="chat_badge_sessions">
+        <item quantity="other">%1$d oturum</item>
+    </plurals>
     <string name="detail_bubble_ghost_label">Yazdı ama göndermedi</string>
     <string name="detail_bubble_ghost_audio_label">Ses kaydetti ama göndermedi</string>
     <string name="detail_privacy_footer">Mesaj içeriği okunmaz · cihazda saklanır</string>

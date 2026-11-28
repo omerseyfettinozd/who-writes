@@ -50,6 +50,7 @@ import io.whowrites.shared.resources.detail_sessions_count
 import io.whowrites.shared.resources.detail_vip_title
 import io.whowrites.shared.resources.mode_default_in_use
 import io.whowrites.ui.components.ChatDetailTopBar
+import io.whowrites.ui.components.splitNotSavedLabel
 import io.whowrites.ui.components.CompactEmptyNote
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.HourHistogram
@@ -146,12 +147,8 @@ fun ContactDetailContent(
 
     val totalCount = uiState.stats?.total ?: chat?.total ?: uiState.sessions.size
     val rawSubtitle = normalizeDisplayText(chat?.subtitle.orEmpty())
-    val showUnsavedBadge = (chat != null && !chat.isSaved && !chat.phone.isNullOrBlank()) ||
-        rawSubtitle.contains("Rehberde kayıtlı değil")
-    val baseSubtitle = rawSubtitle
-        .replace(" · Rehberde kayıtlı değil", "")
-        .replace("Rehberde kayıtlı değil", "")
-        .trim()
+    val (baseSubtitle, subtitleMarked) = splitNotSavedLabel(rawSubtitle)
+    val showUnsavedBadge = (chat != null && !chat.isSaved && !chat.phone.isNullOrBlank()) || subtitleMarked
     val headerSubtitle = when {
         baseSubtitle.isNotBlank() && totalCount > 0 ->
             "$baseSubtitle · ${stringResource(Res.string.detail_sessions_count, totalCount)}"

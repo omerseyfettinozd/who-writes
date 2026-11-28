@@ -42,6 +42,10 @@
     <string name="empty_feed_filtered_subtitle">Change the filter or search</string>
     <string name="empty_feed_clear_filters">Clear filter</string>
     <string name="error_core_connection">Could not connect to core</string>
+    <string name="error_whatsapp">WhatsApp error</string>
+    <string name="error_invalid_request">Invalid request</string>
+    <string name="error_unpaired">WhatsApp account is not paired</string>
+    <string name="error_already_paired">WhatsApp account is already paired</string>
 
     <!-- Feed -->
     <string name="feed_title">Feed</string>
@@ -313,7 +317,7 @@
     <string name="detail_no_activity_title">Hasn't typed to you directly</string>
     <string name="detail_no_activity_subtitle">Statistics show up here once they start typing.</string>
     <string name="detail_no_activity_from_group_subtitle">Check the group page for group activity</string>
-    <string name="detail_vip_title">VIP — also notify during quiet hours</string>
+    <string name="detail_vip_title">VIP: also notify during quiet hours</string>
     <string name="detail_history_title">History</string>
     <string name="group_subtitle">%1$d members · %2$d typed</string>
     <string name="group_typing_now">Typing now</string>
@@ -378,6 +382,10 @@
     <string name="chat_badge_ghost">%1$d deleted</string>
 
     <string name="detail_sessions_count">%1$d sessions</string>
+    <plurals name="chat_badge_sessions">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
     <string name="detail_bubble_ghost_label">Typed but didn't send</string>
     <string name="detail_bubble_ghost_audio_label">Recorded audio but didn't send</string>
     <string name="detail_privacy_footer">Message content is never read · stored on device</string>

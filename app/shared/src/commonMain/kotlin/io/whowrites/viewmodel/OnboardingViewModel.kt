@@ -2,6 +2,7 @@ package io.whowrites.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.whowrites.core.ClientConnection
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
 import io.whowrites.model.ConnState
@@ -45,7 +46,26 @@ class OnboardingViewModel(
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     init {
+        observeConnection()
         observeEvents()
+    }
+
+    private fun observeConnection() {
+        vmScope.launch {
+            api.connection.collect { conn ->
+                when (conn) {
+                    is ClientConnection.Connected,
+                    is ClientConnection.Connecting,
+                    -> _uiState.update { it.copy(error = null) }
+                    is ClientConnection.Failed -> _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = connectionFailureMessage("OnboardingViewModel", conn.reason),
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun observeEvents() {
@@ -99,7 +119,12 @@ class OnboardingViewModel(
                         } else if (!st.lastError.isNullOrBlank() &&
                             (_uiState.value.step == OnboardingStep.QR || _uiState.value.step == OnboardingStep.CODE)
                         ) {
-                            _uiState.update { it.copy(isLoading = false, error = st.lastError) }
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = whatsappStatusErrorMessage("OnboardingViewModel", st.lastError),
+                                )
+                            }
                         }
                     }
                     else -> Unit
@@ -122,13 +147,12 @@ class OnboardingViewModel(
             )
         }
         vmScope.launch {
-            try {
-                api.pairStartQr()
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(isLoading = false, error = e.message ?: "pair.start failed")
+            safeCall { api.pairStartQr() }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, error = err.userFacingError("OnboardingViewModel", "pair.start.qr"))
+                    }
                 }
-            }
         }
     }
 
@@ -163,13 +187,12 @@ class OnboardingViewModel(
             )
         }
         vmScope.launch {
-            try {
-                api.pairStartCode(digits)
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(isLoading = false, error = e.message ?: "pair.start failed")
+            safeCall { api.pairStartCode(digits) }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(isLoading = false, error = err.userFacingError("OnboardingViewModel", "pair.start.code"))
+                    }
                 }
-            }
         }
     }
 
@@ -187,7 +210,8 @@ class OnboardingViewModel(
         }
         if (prevStep == OnboardingStep.QR || prevStep == OnboardingStep.CODE) {
             vmScope.launch {
-                runCatching { api.pairCancel() }
+                safeCall { api.pairCancel() }
+                    .onFailure { logCoreError("OnboardingViewModel", "pair.cancel", it) }
             }
         }
     }

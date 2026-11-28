@@ -130,6 +130,6 @@ class OnboardingViewModelTest {
 
         assertFalse(vm.uiState.value.isLoading)
         assertNotNull(vm.uiState.value.error)
-        assertTrue(vm.uiState.value.error!!.contains("WhatsApp rate limit"))
+        assertTrue(vm.uiState.value.error!! == CoreErrors.WHATSAPP_ERROR)
     }
 }

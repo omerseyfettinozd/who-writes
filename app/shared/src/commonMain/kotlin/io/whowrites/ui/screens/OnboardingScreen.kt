@@ -90,6 +90,7 @@ import io.whowrites.shared.resources.settings_battery_exempt
 import io.whowrites.shared.resources.settings_battery_restricted
 import io.whowrites.ui.components.PrivacyGuideCard
 import io.whowrites.ui.components.QrCodeView
+import io.whowrites.ui.components.localizedCoreError
 import io.whowrites.ui.components.StatusPill
 import io.whowrites.ui.components.WwCard
 import io.whowrites.ui.components.WwPrimaryButton
@@ -380,7 +381,7 @@ private fun QrStep(
             containerColor = TarcinContainer,
             borderColor = ErrorBorder,
         ) {
-            Text(text = error, style = MaterialTheme.typography.bodySmall, color = ErrorRed)
+            Text(text = localizedCoreError(error).orEmpty(), style = MaterialTheme.typography.bodySmall, color = ErrorRed)
             Spacer(modifier = Modifier.height(Dimens.Space8))
             WwSecondaryButton(
                 text = stringResource(Res.string.onboarding_method_qr),
@@ -515,7 +516,7 @@ private fun CodeStep(
 
     if (error != null) {
         Text(
-            text = error,
+            text = localizedCoreError(error).orEmpty(),
             style = MaterialTheme.typography.bodySmall,
             color = ErrorRed,
             textAlign = TextAlign.Center,

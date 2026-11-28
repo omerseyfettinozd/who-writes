@@ -111,6 +111,9 @@ class WebSocketCoreClient(
             sendMutex.withLock {
                 session.send(Frame.Text(payload))
             }
+        } catch (e: CancellationException) {
+            registry.remove(id)
+            throw e
         } catch (e: Throwable) {
             registry.remove(id)
             throw RpcException(-32000, "Failed to send RPC request '$method': ${e.message}")

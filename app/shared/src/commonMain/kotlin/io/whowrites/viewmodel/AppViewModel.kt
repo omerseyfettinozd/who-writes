@@ -108,6 +108,7 @@ class AppViewModel(
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var pauseTickerJob: Job? = null
+    private var refreshJob: Job? = null
 
     init {
         observeConnection()
@@ -121,8 +122,10 @@ class AppViewModel(
                     state.copy(
                         connection = conn,
                         error = when (conn) {
-                            is ClientConnection.Failed -> conn.reason
-                            else -> state.error
+                            is ClientConnection.Failed -> connectionFailureMessage("AppViewModel", conn.reason)
+                            is ClientConnection.Connecting,
+                            is ClientConnection.Connected,
+                            -> null
                         },
                     )
                 }
@@ -160,19 +163,22 @@ class AppViewModel(
     }
 
     fun refresh() {
-        vmScope.launch {
-            try {
+        refreshJob?.cancel()
+        refreshJob = vmScope.launch {
+            safeCall {
                 val status = api.statusGet()
-                val settings = runCatching { api.settingsGet() }.getOrElse { _uiState.value.settings }
+                val settings = safeCall { api.settingsGet() }
+                    .onFailure { logCoreError("AppViewModel", "settings.get", it) }
+                    .getOrElse { _uiState.value.settings }
                 applyStatus(status)
                 applySettings(settings)
                 ruleEditor.refresh(refreshSettings = false)
                 _uiState.update { it.copy(isInitialized = true, error = null) }
-            } catch (e: Exception) {
+            }.onFailure { err ->
                 _uiState.update {
                     it.copy(
                         isInitialized = true,
-                        error = e.message ?: "status.get failed",
+                        error = err.userFacingError("AppViewModel", "status.get"),
                     )
                 }
             }
@@ -219,15 +225,17 @@ class AppViewModel(
 
     private fun setPausedUntil(untilMs: Long) {
         vmScope.launch {
-            try {
-                val updated = api.settingsSet(
+            safeCall {
+                api.settingsSet(
                     buildJsonObject {
                         put("pausedUntil", untilMs)
                     },
                 )
+            }.onSuccess { updated ->
                 applySettings(updated)
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message) }
+                _uiState.update { it.copy(error = null) }
+            }.onFailure { err ->
+                _uiState.update { it.copy(error = err.userFacingError("AppViewModel", "settings.set")) }
             }
         }
     }
