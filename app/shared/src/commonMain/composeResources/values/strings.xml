@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Who Writes</string>
+    <string name="action_cancel">İptal</string>
+    <string name="action_clear_search">Aramayı temizle</string>
+    <string name="state_composing">Yazıyor…</string>
+    <string name="state_abandoned">Yazıp sildi</string>
+    <string name="state_abandoned_audio">Ses kaydı · vazgeçti</string>
+    <string name="state_sent">Gönderdi</string>
+    <string name="state_sent_audio">Sesli gönderdi</string>
+    <string name="state_blip">Kısa dokunuş</string>
+    <string name="state_unknown">Bilinmiyor</string>
+    <string name="mode_all">Her şey</string>
+    <string name="mode_ghost">Sadece silme</string>
+    <string name="mode_log">Sessiz kayıt</string>
+    <string name="mode_off">Kapalı</string>
+    <string name="nav_feed">Akış</string>
+    <string name="nav_contacts">Kişiler</string>
+    <string name="nav_rules">Kurallar</string>
+    <string name="nav_settings">Ayarlar</string>
+    <string name="status_listening">Dinliyor</string>
+    <string name="status_connecting">Bağlanıyor</string>
+    <string name="status_disconnected">Bağlantı yok</string>
+    <string name="status_paused">Duraklatıldı</string>
+    <string name="search_placeholder">Kişi veya grup ara…</string>
+    <string name="empty_feed_title">Henüz kimse yazmadı</string>
+    <string name="empty_feed_subtitle">Biri sana yazmaya başladığında burada göreceksin.</string>
+</resources>

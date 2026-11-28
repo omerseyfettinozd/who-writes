@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WhoWrites" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0B0F17</item>
+        <item name="android:statusBarColor">#FF0B0F17</item>
+        <item name="android:navigationBarColor">#FF131926</item>
+    </style>
+</resources>

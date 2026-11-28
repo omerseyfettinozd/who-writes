@@ -5,6 +5,8 @@
 | 2026-11-28 | Çekirdek Go + whatsmeow, arayüz Compose Multiplatform | Tek çekirdek 3 platform, NR tasarım dili Compose ile birebir |
 | 2026-11-28 | SQLite sürücüsü modernc.org/sqlite (cgo yok) | Windows/Linux/Android çapraz derleme |
 | 2026-11-28 | Android çekirdeği gomobile ile süreç içi; masaüstü ayrı daemon + WS | Masaüstünde arayüz kapalıyken de algılama |
+| 2026-11-28 | Android `compileSdk = 37` (`targetSdk = 36`, `minSdk = 26`) | CMP 1.12.2 (`androidx.compose` 1.12.1), `navigation-compose` 2.10.0 ve `lifecycle` 2.11.0 AAR metadata'sı `minCompileSdk=37` istiyor |
+| 2026-11-28 | CMP bağımlılıkları: `lifecycle-viewmodel-compose` 2.11.0, `material3` 1.9.0, `material-icons-extended` 1.7.3, desktop paket formatlarına `AppImage` dahil | Maven Central güncel kararlı sürümleri ve CMP 1.12.2 uyumu |
 | 2026-11-28 | engine: COMPOSING→PAUSED geçişi TypingUpdated olayı yayınlar | §8 gereği açık oturumun paused durumu store/UI tarafında güncellenir |
 | 2026-11-28 | rules.RateLimiter: limit <= 0 hız sınırını devre dışı (sınırsız) sayar | Ayarlarda 0 değeri tüm bildirimleri yanlışlıkla engellemesin |
 | 2026-11-28 | `contacts.search_name` (Go tarafında Türkçe katlama) ve `lid_mappings` tablosu eklendi | Türkçe duyarlı aksansız isim araması ve kişi kaydı olmadan LID↔PN önbelleği |
