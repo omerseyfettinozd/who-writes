@@ -1,0 +1,427 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/omerseyfettinozd/who-writes/core/api"
+	"github.com/omerseyfettinozd/who-writes/core/model"
+	"github.com/omerseyfettinozd/who-writes/core/notify"
+	"github.com/omerseyfettinozd/who-writes/core/store"
+	"github.com/omerseyfettinozd/who-writes/core/wa"
+)
+
+// Status implements api.Backend.
+func (s *Service) Status(_ context.Context) (model.Status, error) {
+	st := s.wa.Status()
+	if st.Platform == "" {
+		st.Platform = s.opts.Platform
+	}
+	if st.Version == "" {
+		st.Version = s.opts.Version
+	}
+	return st, nil
+}
+
+// PairStart implements api.Backend.
+func (s *Service) PairStart(ctx context.Context, method, phone string) error {
+	var err error
+	switch method {
+	case "qr":
+		err = s.wa.PairQR(ctx)
+	case "code":
+		err = s.wa.PairCode(ctx, phone)
+	default:
+		return api.NewError(api.CodeInvalidParams, fmt.Sprintf("unsupported pair method %q", method))
+	}
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, wa.ErrAlreadyPaired):
+		return api.NewError(api.CodeAlreadyPaired, err.Error())
+	case errors.Is(err, wa.ErrInvalidPhone):
+		return api.NewError(api.CodeInvalidParams, err.Error())
+	default:
+		return api.NewError(api.CodeWhatsApp, err.Error())
+	}
+}
+
+// PairCancel implements api.Backend.
+func (s *Service) PairCancel(_ context.Context) error {
+	s.wa.CancelPair()
+	return nil
+}
+
+// AccountLogout implements api.Backend.
+func (s *Service) AccountLogout(ctx context.Context) error {
+	if s.wa.Status().Conn == model.ConnUnpaired {
+		return api.NewError(api.CodeUnpaired, "not paired")
+	}
+	if err := s.wa.Logout(ctx); err != nil {
+		return api.NewError(api.CodeWhatsApp, err.Error())
+	}
+	return nil
+}
+
+// SessionsList implements api.Backend.
+func (s *Service) SessionsList(ctx context.Context, p api.SessionsListParams) (api.SessionsListResult, error) {
+	q := store.ListQuery{
+		Filter:   p.Filter,
+		Query:    p.Query,
+		ChatID:   p.ChatID,
+		SenderID: p.SenderID,
+		Limit:    p.Limit,
+	}
+	if p.Before != nil {
+		q.Before = time.UnixMilli(*p.Before).UTC()
+	}
+
+	rows, nextBefore, err := s.store.ListSessions(ctx, q)
+	if err != nil {
+		return api.SessionsListResult{}, fmt.Errorf("service: list sessions: %w", err)
+	}
+
+	items := make([]api.SessionDTO, len(rows))
+	for i, r := range rows {
+		items[i] = api.ToSessionDTO(r)
+	}
+	var nextMs *int64
+	if nextBefore != nil {
+		ms := nextBefore.UnixMilli()
+		nextMs = &ms
+	}
+	return api.SessionsListResult{
+		Items:      items,
+		NextBefore: nextMs,
+	}, nil
+}
+
+// SessionsDelete implements api.Backend.
+func (s *Service) SessionsDelete(ctx context.Context, ids []string, all bool) (int, error) {
+	n, err := s.store.DeleteSessions(ctx, ids, all)
+	if err != nil {
+		return 0, fmt.Errorf("service: delete sessions: %w", err)
+	}
+	return n, nil
+}
+
+// StatsOverview implements api.Backend.
+func (s *Service) StatsOverview(ctx context.Context, _ *int64) (api.OverviewDTO, error) {
+	ov, err := s.store.Overview(ctx, s.clock.Now(), s.loc)
+	if err != nil {
+		return api.OverviewDTO{}, fmt.Errorf("service: stats overview: %w", err)
+	}
+	return api.ToOverviewDTO(ov), nil
+}
+
+// StatsContact implements api.Backend.
+func (s *Service) StatsContact(ctx context.Context, id string) (api.ContactStatsDTO, error) {
+	cs, err := s.store.ContactStats(ctx, id, s.loc)
+	if err != nil {
+		return api.ContactStatsDTO{}, fmt.Errorf("service: stats contact %s: %w", id, err)
+	}
+	return api.ToContactStatsDTO(cs), nil
+}
+
+// ContactsList implements api.Backend.
+func (s *Service) ContactsList(ctx context.Context, p api.ContactsListParams) ([]model.Contact, error) {
+	items, err := s.store.ListContacts(ctx, store.ContactQuery{
+		Query:  p.Query,
+		Kind:   p.Kind,
+		Sort:   p.Sort,
+		Limit:  p.Limit,
+		Offset: p.Offset,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("service: list contacts: %w", err)
+	}
+	return items, nil
+}
+
+// GroupParticipants implements api.Backend.
+func (s *Service) GroupParticipants(ctx context.Context, groupID string) ([]model.Contact, error) {
+	conn := s.wa.Status().Conn
+	if conn == model.ConnUnpaired || conn == model.ConnLoggedOut {
+		return nil, api.NewError(api.CodeUnpaired, "not paired")
+	}
+
+	participants, err := s.wa.GroupParticipants(ctx, groupID)
+	if err != nil {
+		return nil, api.NewError(api.CodeWhatsApp, err.Error())
+	}
+
+	ruleList, err := s.store.ListRules(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("service: list rules for participants: %w", err)
+	}
+	participantRules := make(map[string]model.Rule)
+	for _, r := range ruleList {
+		if r.GroupID == groupID && r.ContactID != "" {
+			participantRules[r.ContactID] = r
+		}
+	}
+
+	for i := range participants {
+		if existing, err := s.store.GetContact(ctx, participants[i].ID); err == nil {
+			participants[i].GhostCount = existing.GhostCount
+			if participants[i].Name == "" || participants[i].Name == participants[i].ID {
+				participants[i].Name = existing.Name
+			}
+		}
+		if r, ok := participantRules[participants[i].ID]; ok {
+			participants[i].Mode = r.Mode
+			participants[i].VIP = r.VIP
+		}
+	}
+	return participants, nil
+}
+
+// RulesList implements api.Backend.
+func (s *Service) RulesList(ctx context.Context) ([]model.Rule, error) {
+	items, err := s.store.ListRules(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("service: list rules: %w", err)
+	}
+	return items, nil
+}
+
+// RulesSet implements api.Backend.
+func (s *Service) RulesSet(ctx context.Context, r model.Rule) (model.Rule, error) {
+	saved, err := s.store.SetRule(ctx, r)
+	if err != nil {
+		return model.Rule{}, fmt.Errorf("service: set rule: %w", err)
+	}
+	all, err := s.store.ListRules(ctx)
+	if err != nil {
+		return model.Rule{}, fmt.Errorf("service: reload rules: %w", err)
+	}
+	s.resolver.SetRules(all)
+	return saved, nil
+}
+
+// RulesDelete implements api.Backend.
+func (s *Service) RulesDelete(ctx context.Context, id string) error {
+	if err := s.store.DeleteRule(ctx, id); err != nil {
+		return fmt.Errorf("service: delete rule: %w", err)
+	}
+	all, err := s.store.ListRules(ctx)
+	if err != nil {
+		return fmt.Errorf("service: reload rules: %w", err)
+	}
+	s.resolver.SetRules(all)
+	return nil
+}
+
+// SettingsGet implements api.Backend.
+func (s *Service) SettingsGet(ctx context.Context) (model.Settings, error) {
+	cfg, err := s.store.GetSettings(ctx)
+	if err != nil {
+		return model.Settings{}, fmt.Errorf("service: get settings: %w", err)
+	}
+	s.setSettings(cfg)
+	return cfg, nil
+}
+
+// SettingsSet implements api.Backend.
+func (s *Service) SettingsSet(ctx context.Context, patch json.RawMessage) (model.Settings, error) {
+	updated, err := s.store.PatchSettings(ctx, patch)
+	if err != nil {
+		return model.Settings{}, fmt.Errorf("service: patch settings: %w", err)
+	}
+	s.setSettings(updated)
+	s.engine.SetTiming(updated.Timing)
+	return updated, nil
+}
+
+// NotifyTest implements api.Backend.
+func (s *Service) NotifyTest(_ context.Context, kind string) error {
+	if kind != model.KindTyping && kind != model.KindGhost {
+		return api.NewError(api.CodeInvalidParams, fmt.Sprintf("invalid notify kind %q", kind))
+	}
+	settings := s.getSettings()
+	now := s.clock.Now().In(s.loc)
+
+	sender := "Ahmet"
+	if settings.Language == "en" {
+		sender = "Alex"
+	}
+
+	sess := model.Session{
+		ID:           "test",
+		ChatID:       "test@s.whatsapp.net",
+		SenderID:     "test@s.whatsapp.net",
+		IsGroup:      false,
+		Media:        model.MediaText,
+		StartedAt:    now.Add(-14 * time.Second),
+		LastSignalAt: now,
+		Signals:      3,
+		TypedMs:      14_000,
+		State:        model.SessionComposing,
+	}
+	if kind == model.KindGhost {
+		ended := now
+		sess.EndedAt = &ended
+		sess.State = model.SessionAbandoned
+	}
+
+	n := notify.Format(kind, sess, notify.Names{Sender: sender}, settings.Language)
+	n.Silent = !settings.Sound
+	if err := s.notifier.Show(n); err != nil {
+		return fmt.Errorf("service: show test notification: %w", err)
+	}
+	return nil
+}
+
+type exportPayload struct {
+	ExportedAt int64            `json:"exportedAt"`
+	Version    string           `json:"version,omitempty"`
+	Sessions   []api.SessionDTO `json:"sessions"`
+	Contacts   []model.Contact  `json:"contacts"`
+	Rules      []model.Rule     `json:"rules"`
+	Settings   model.Settings   `json:"settings"`
+}
+
+// DataExport implements api.Backend.
+func (s *Service) DataExport(ctx context.Context, format string) (api.DataExportResult, error) {
+	if format != "json" && format != "csv" {
+		return api.DataExportResult{}, api.NewError(api.CodeInvalidParams, fmt.Sprintf("invalid export format %q", format))
+	}
+
+	sessions, err := s.loadAllSessions(ctx)
+	if err != nil {
+		return api.DataExportResult{}, err
+	}
+
+	var data []byte
+	switch format {
+	case "json":
+		contacts, err := s.store.ListContacts(ctx, store.ContactQuery{Kind: "all"})
+		if err != nil {
+			return api.DataExportResult{}, fmt.Errorf("service: export contacts: %w", err)
+		}
+		ruleList, err := s.store.ListRules(ctx)
+		if err != nil {
+			return api.DataExportResult{}, fmt.Errorf("service: export rules: %w", err)
+		}
+		settings, err := s.store.GetSettings(ctx)
+		if err != nil {
+			return api.DataExportResult{}, fmt.Errorf("service: export settings: %w", err)
+		}
+		payload := exportPayload{
+			ExportedAt: s.clock.Now().UnixMilli(),
+			Version:    s.opts.Version,
+			Sessions:   sessions,
+			Contacts:   contacts,
+			Rules:      ruleList,
+			Settings:   settings,
+		}
+		data, err = json.MarshalIndent(payload, "", "  ")
+		if err != nil {
+			return api.DataExportResult{}, fmt.Errorf("service: marshal export json: %w", err)
+		}
+
+	case "csv":
+		data, err = encodeSessionsCSV(sessions)
+		if err != nil {
+			return api.DataExportResult{}, fmt.Errorf("service: encode export csv: %w", err)
+		}
+	}
+
+	if s.opts.Platform == "android" {
+		return api.DataExportResult{Content: string(data)}, nil
+	}
+
+	if s.opts.DataDir == "" {
+		return api.DataExportResult{}, fmt.Errorf("service: dataDir is required for desktop export")
+	}
+	exportsDir := filepath.Join(s.opts.DataDir, "exports")
+	if err := os.MkdirAll(exportsDir, 0o700); err != nil {
+		return api.DataExportResult{}, fmt.Errorf("service: create exports dir: %w", err)
+	}
+	stamp := s.clock.Now().In(s.loc).Format("2006-01-02-150405")
+	filePath := filepath.Join(exportsDir, fmt.Sprintf("who-writes-%s.%s", stamp, format))
+	if err := os.WriteFile(filePath, data, 0o600); err != nil {
+		return api.DataExportResult{}, fmt.Errorf("service: write export file: %w", err)
+	}
+	return api.DataExportResult{Path: filePath}, nil
+}
+
+func (s *Service) loadAllSessions(ctx context.Context) ([]api.SessionDTO, error) {
+	all := make([]api.SessionDTO, 0)
+	var before time.Time
+	for {
+		rows, nextBefore, err := s.store.ListSessions(ctx, store.ListQuery{
+			Before: before,
+			Limit:  200,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("service: export sessions: %w", err)
+		}
+		for _, r := range rows {
+			all = append(all, api.ToSessionDTO(r))
+		}
+		if nextBefore == nil || len(rows) == 0 {
+			break
+		}
+		before = *nextBefore
+	}
+	return all, nil
+}
+
+func encodeSessionsCSV(sessions []api.SessionDTO) ([]byte, error) {
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	header := []string{
+		"id", "chatId", "senderId", "isGroup", "chatName", "senderName",
+		"media", "state", "reason", "startedAt", "lastSignalAt",
+		"pausedAt", "endedAt", "signals", "typedMs", "notified",
+	}
+	if err := w.Write(header); err != nil {
+		return nil, err
+	}
+	for _, s := range sessions {
+		paused := ""
+		if s.PausedAt != nil {
+			paused = strconv.FormatInt(*s.PausedAt, 10)
+		}
+		ended := ""
+		if s.EndedAt != nil {
+			ended = strconv.FormatInt(*s.EndedAt, 10)
+		}
+		row := []string{
+			s.ID,
+			s.ChatID,
+			s.SenderID,
+			strconv.FormatBool(s.IsGroup),
+			s.ChatName,
+			s.SenderName,
+			s.Media,
+			s.State,
+			s.Reason,
+			strconv.FormatInt(s.StartedAt, 10),
+			strconv.FormatInt(s.LastSignalAt, 10),
+			paused,
+			ended,
+			strconv.Itoa(s.Signals),
+			strconv.FormatInt(s.TypedMs, 10),
+			strconv.FormatBool(s.Notified),
+		}
+		if err := w.Write(row); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
