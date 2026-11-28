@@ -16,14 +16,6 @@ import (
 
 const appUserModelIDRegistryRoot = `Software\Classes\AppUserModelId\`
 
-// windowsToastBackend abstracts the WinRT COM calls so windowsNotifier can be
-// unit tested without a live Windows Notification Platform.
-type windowsToastBackend interface {
-	Show(xmlContent, tag, group string, expireUniversalTime *int64) error
-	Remove(tag, group string) error
-	Close() error
-}
-
 type winrtRequest struct {
 	fn    func() error
 	resCh chan error
@@ -137,7 +129,9 @@ type windowsNotifier struct {
 	closed bool
 }
 
-// NewSystem returns a Windows toast Notifier backed by pure-Go WinRT COM calls.
+// NewSystem returns a Windows toast Notifier backed by pure-Go WinRT COM calls,
+// falling back to a show-only go-toast backend if WinRT fails to initialize or
+// to show a toast.
 // Notifications with the same key replace one another via Tag/Group, typing
 // notifications expire after 30 seconds, and Dismiss removes them via
 // ToastNotificationManager.History.Remove.
@@ -152,11 +146,15 @@ func NewSystem(appName, iconPath string, log *slog.Logger) (Notifier, error) {
 		l.Warn("windows AppUserModelID registry registration failed; continuing", "appId", windowsAppID, "err", err)
 	}
 
-	backend, err := newWinRTToastBackend(windowsAppID)
-	if err != nil {
-		return nil, err
+	fallback := newGoToastBackend(windowsAppID)
+	var primary windowsToastBackend
+	if wb, err := newWinRTToastBackend(windowsAppID); err != nil {
+		l.Warn("windows winrt toast backend unavailable; using go-toast fallback (no replace/dismiss)", "err", err)
+	} else {
+		primary = wb
 	}
 
+	backend := newResilientToastBackend(primary, fallback, l)
 	return newWindowsNotifier(windowsAppID, iconPath, l, backend, time.Now), nil
 }
 
