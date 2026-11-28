@@ -14,6 +14,7 @@ import io.whowrites.core.DaemonLauncher
 import io.whowrites.core.WebSocketCoreClient
 import org.jetbrains.skia.Image
 import java.awt.Dimension
+import kotlin.system.exitProcess
 
 private const val APP_TITLE = "Who Writes"
 private const val WINDOW_WIDTH_DP = 1180
@@ -61,6 +62,9 @@ fun main(args: Array<String>) {
             )
         }
     }
+    // application {} returns once the window is closed, but ktor's CIO engine
+    // keeps non-daemon threads alive; end the UI process explicitly.
+    exitProcess(0)
 }
 
 internal fun extractInitialDeepLink(args: Array<String>): String? =

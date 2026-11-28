@@ -183,7 +183,7 @@
     <string name="privacy_step_1">1. WhatsApp → Ayarlar → Gizlilik menüsünü aç.</string>
     <string name="privacy_step_2">2. Son görülme ve çevrimiçi → Son görülme: "Hiç kimse" seç.</string>
     <string name="privacy_step_3">3. Çevrimiçi: "Son görülme ile aynı" olarak ayarla.</string>
-    <string name="privacy_open_whatsapp">WhatsApp\'ı aç</string>
+    <string name="privacy_open_whatsapp">WhatsApp'ı aç</string>
 
     <string name="settings_notifications_title">Bildirimler</string>
     <string name="settings_notifications_desc">Ses ve sistem bildirim kanallarını yönet.</string>
@@ -237,7 +237,7 @@
     <string name="onboarding_method_code">Telefon numarası ile</string>
     <string name="onboarding_method_code_desc">8 haneli tek seferlik kod ile telefonundan eşleştir.</string>
     <string name="onboarding_qr_title">QR kodu okut</string>
-    <string name="onboarding_qr_steps">WhatsApp → Bağlı cihazlar → Cihaz bağla → QR\'ı okut</string>
+    <string name="onboarding_qr_steps">WhatsApp → Bağlı cihazlar → Cihaz bağla → QR'ı okut</string>
     <string name="onboarding_qr_loading">QR kod hazırlanıyor…</string>
     <string name="onboarding_code_title">Telefon numarası ile bağla</string>
     <string name="onboarding_code_hint">905xxxxxxxxx</string>
