@@ -64,12 +64,13 @@ func TestChatsListService(t *testing.T) {
 		wantIDs   []string
 		wantTotal int
 	}{
-		{"default activeOnly true", api.ChatsListParams{Kind: "contact"}, []string{cPush, cAli}, 2},
-		{"explicit true", api.ChatsListParams{Kind: "contact", ActiveOnly: &tr}, []string{cPush, cAli}, 2},
-		{"activeOnly false: saved + push, no self, no unnamed LID/bare", api.ChatsListParams{Kind: "contact", ActiveOnly: &f}, []string{cPush, cAli}, 2},
+		// cAli has DM session a1; cPush only typed in group (a3) so excluded from activeOnly contacts.
+		{"default activeOnly true", api.ChatsListParams{Kind: "contact"}, []string{cAli}, 1},
+		{"explicit true", api.ChatsListParams{Kind: "contact", ActiveOnly: &tr}, []string{cAli}, 1},
+		{"activeOnly false: saved + push, no self, no unnamed LID/bare", api.ChatsListParams{Kind: "contact", ActiveOnly: &f}, []string{cAli, cPush}, 2},
 		{"query", api.ChatsListParams{Kind: "contact", ActiveOnly: &f, Query: "ali"}, []string{cAli}, 1},
-		{"limit/offset", api.ChatsListParams{Kind: "contact", Limit: 1, Offset: 1}, []string{cAli}, 2},
-		{"limit above max is clamped", api.ChatsListParams{Kind: "contact", Limit: 9999}, []string{cPush, cAli}, 2},
+		{"limit/offset", api.ChatsListParams{Kind: "contact", ActiveOnly: &f, Limit: 1, Offset: 1}, []string{cPush}, 2},
+		{"limit above max is clamped", api.ChatsListParams{Kind: "contact", Limit: 9999}, []string{cAli}, 1},
 		{"groups", api.ChatsListParams{Kind: "group"}, []string{cGrp}, 1},
 	}
 	for _, tc := range tests {
@@ -95,10 +96,10 @@ func TestChatsListService(t *testing.T) {
 
 	res, _ := h.svc.ChatsList(ctx, api.ChatsListParams{Kind: "contact", ActiveOnly: &f})
 	for _, c := range res.Items {
-		if c.ID == cAli && (c.Mode != model.ModeLog || !c.VIP || c.Title != "Ali Veli") {
+		if c.ID == cAli && (c.Mode != model.ModeLog || !c.VIP || c.Title != "Ali Veli" || c.Total != 1 || c.Ghost != 1) {
 			t.Fatalf("ali = %+v", c)
 		}
-		if c.ID == cPush && c.Title != "~ Zeki" {
+		if c.ID == cPush && (c.Title != "~ Zeki" || c.Total != 0 || c.LastActivityAt != nil || c.LastState != "") {
 			t.Fatalf("zeki = %+v", c)
 		}
 	}
@@ -227,23 +228,23 @@ func TestChatsGetService(t *testing.T) {
 	h := chatsHarness(t)
 	ctx := context.Background()
 
-	// Saved contact.
+	// Saved contact: DM counts only (a1), group session (a2) excluded.
 	got, err := h.svc.ChatsGet(ctx, cAli)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != cAli || got.Title != "Ali Veli" || !got.IsSaved || got.Total != 2 || got.Ghost != 2 ||
+	if got.ID != cAli || got.Title != "Ali Veli" || !got.IsSaved || got.Total != 1 || got.Ghost != 1 || got.Sent != 0 ||
 		got.Mode != model.ModeLog || !got.VIP {
 		t.Fatalf("saved contact = %+v", got)
 	}
 
-	// Unsaved with pushName.
+	// Unsaved with pushName who only typed in a group: zero DM counts.
 	got, err = h.svc.ChatsGet(ctx, cPush)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Title != "~ Zeki" || got.Subtitle != "+90 532 100 00 03 · Rehberde kayıtlı değil" ||
-		got.IsSaved || got.Total != 1 || got.Sent != 1 {
+		got.IsSaved || got.Total != 0 || got.Sent != 0 || got.Ghost != 0 || got.LastActivityAt != nil || got.LastState != "" {
 		t.Fatalf("unsaved+push = %+v", got)
 	}
 
@@ -287,5 +288,54 @@ func TestChatsGetService(t *testing.T) {
 	}
 	if err := json.Unmarshal(rawResp, &resp); err != nil || resp.Error == nil || resp.Error.Code != api.CodeInvalidParams {
 		t.Fatalf("invalid id rpc resp = %s (err=%v)", rawResp, err)
+	}
+}
+
+func TestDMOnlyRuleAcrossServiceEndpoints(t *testing.T) {
+	h := chatsHarness(t)
+	ctx := context.Background()
+
+	// cPush only typed in group cGrp (a3), cAli typed in DM (a1, m+1) and group (a2, m+5).
+	active, err := h.svc.ChatsList(ctx, api.ChatsListParams{Kind: "contact"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active.Total != 1 || len(active.Items) != 1 || active.Items[0].ID != cAli {
+		t.Fatalf("active contacts = %+v", active)
+	}
+	if active.Items[0].Total != 1 || active.Items[0].Ghost != 1 {
+		t.Fatalf("cAli DM counts = %+v", active.Items[0])
+	}
+
+	// StatsContact only counts DM sessions.
+	pushStats, err := h.svc.StatsContact(ctx, cPush)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pushStats.Total != 0 || pushStats.Sent != 0 || pushStats.LastSeenTypingAt != nil {
+		t.Fatalf("StatsContact(group-only) = %+v", pushStats)
+	}
+	aliStats, err := h.svc.StatsContact(ctx, cAli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if aliStats.Total != 1 || aliStats.Ghost != 1 || aliStats.Sent != 0 {
+		t.Fatalf("StatsContact(cAli) = %+v", aliStats)
+	}
+
+	// GroupsPulse continues to include group sessions for both cAli and cPush.
+	pulse, err := h.svc.GroupsPulse(ctx, cGrp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pulse.Group.Total != 2 || len(pulse.Members) != 2 {
+		t.Fatalf("pulse = %+v", pulse)
+	}
+	mem := map[string]model.MemberStat{}
+	for _, m := range pulse.Members {
+		mem[m.ID] = m
+	}
+	if mem[cPush].Total != 1 || mem[cPush].Sent != 1 || mem[cAli].Total != 1 || mem[cAli].Ghost != 1 {
+		t.Fatalf("pulse members = %+v", mem)
 	}
 }

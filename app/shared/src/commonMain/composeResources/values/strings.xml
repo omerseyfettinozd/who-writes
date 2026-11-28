@@ -310,8 +310,9 @@
     <string name="detail_copied">Kopyalandı</string>
     <string name="detail_open_whatsapp">WhatsApp'ta aç</string>
     <string name="detail_unsaved_cd">Rehberde kayıtlı değil</string>
-    <string name="detail_no_activity_title">Henüz yazmadı</string>
+    <string name="detail_no_activity_title">Sana birebir yazmadı</string>
     <string name="detail_no_activity_subtitle">Yazmaya başladığında istatistikler burada görünür.</string>
+    <string name="detail_no_activity_from_group_subtitle">Grup etkinliği için grup sayfasına bak</string>
     <string name="detail_vip_title">VIP — sessiz saatlerde de bildir</string>
     <string name="detail_history_title">Geçmiş</string>
     <string name="group_subtitle">%1$d üye · %2$d kişi yazdı</string>

@@ -36,6 +36,7 @@ data class ContactDetailUiState(
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val isSavingRule: Boolean = false,
+    val openedFromGroup: Boolean = false,
     val error: String? = null,
     val nowMs: Long = 0L,
 ) {
@@ -84,7 +85,11 @@ class ContactDetailViewModel(
      * Loads [contactId]. When [summary] is provided (e.g. from the Sohbetler list card), it is
      * shown immediately and then refreshed from `chats.get` (single source of truth in core).
      */
-    fun load(contactId: String, summary: ChatSummary? = null) {
+    fun load(
+        contactId: String,
+        summary: ChatSummary? = null,
+        openedFromGroup: Boolean = false,
+    ) {
         if (contactId.isBlank()) return
         loadJob?.cancel()
         loadJob = vmScope.launch {
@@ -99,6 +104,7 @@ class ContactDetailViewModel(
                         Rule(groupId = "", contactId = contactId, mode = m, vip = immediateChat.vip)
                     },
                     defaultMode = initialStore.settings.defaultDmMode,
+                    openedFromGroup = openedFromGroup,
                     isLoading = true,
                     error = null,
                     nowMs = clock(),
@@ -108,7 +114,7 @@ class ContactDetailViewModel(
                 val chat = fetchChatSummary(contactId, summary)
                 val stats = api.statsContact(contactId)
                 rules.refresh(throwOnError = false, refreshSettings = true)
-                val sessionsRes = api.sessionsList(senderId = contactId, limit = PAGE_SIZE)
+                val sessionsRes = api.sessionsList(chatId = contactId, limit = PAGE_SIZE)
 
                 val store = rules.state.value
                 val key = RuleKey(groupId = "", contactId = contactId)
@@ -132,6 +138,7 @@ class ContactDetailViewModel(
                         stats = stats,
                         rule = effectiveRule,
                         defaultMode = defaultMode,
+                        openedFromGroup = openedFromGroup,
                         sessions = sessionsRes.items.sortedByDescending { s -> s.startedAt },
                         nextBefore = sessionsRes.nextBefore,
                         nextBeforeId = sessionsRes.nextBeforeId,
@@ -150,7 +157,11 @@ class ContactDetailViewModel(
     }
 
     fun reload() {
-        load(_uiState.value.contactId, _uiState.value.chat)
+        load(
+            contactId = _uiState.value.contactId,
+            summary = _uiState.value.chat,
+            openedFromGroup = _uiState.value.openedFromGroup,
+        )
     }
 
     private suspend fun fetchChatSummary(contactId: String, fallback: ChatSummary?): ChatSummary {
@@ -176,7 +187,7 @@ class ContactDetailViewModel(
             _uiState.update { it.copy(isLoadingMore = true) }
             try {
                 val res = api.sessionsList(
-                    senderId = state.contactId,
+                    chatId = state.contactId,
                     before = cursor,
                     beforeId = state.nextBeforeId,
                     limit = PAGE_SIZE,
@@ -276,7 +287,7 @@ class ContactDetailViewModel(
 
     private fun handleSessionUpsert(session: Session) {
         val state = _uiState.value
-        if (state.contactId.isBlank() || session.senderId != state.contactId) return
+        if (state.contactId.isBlank() || session.isGroup || session.chatId != state.contactId) return
 
         _uiState.update { current ->
             val updated = (current.sessions.filterNot { it.id == session.id } + session)

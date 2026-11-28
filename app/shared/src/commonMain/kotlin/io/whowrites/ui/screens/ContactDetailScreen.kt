@@ -43,6 +43,7 @@ import io.whowrites.shared.resources.contact_stat_ghost
 import io.whowrites.shared.resources.contact_stat_longest
 import io.whowrites.shared.resources.contact_stat_sent
 import io.whowrites.shared.resources.detail_history_title
+import io.whowrites.shared.resources.detail_no_activity_from_group_subtitle
 import io.whowrites.shared.resources.detail_no_activity_subtitle
 import io.whowrites.shared.resources.detail_no_activity_title
 import io.whowrites.shared.resources.detail_sessions_count
@@ -234,7 +235,13 @@ fun ContactDetailContent(
                         CompactEmptyNote(
                             icon = Icons.Rounded.Edit,
                             title = stringResource(Res.string.detail_no_activity_title),
-                            subtitle = stringResource(Res.string.detail_no_activity_subtitle),
+                            subtitle = stringResource(
+                                if (uiState.openedFromGroup) {
+                                    Res.string.detail_no_activity_from_group_subtitle
+                                } else {
+                                    Res.string.detail_no_activity_subtitle
+                                },
+                            ),
                         )
                     }
                 }

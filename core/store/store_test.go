@@ -469,16 +469,16 @@ func TestOverviewAndContactStatsTimezones(t *testing.T) {
 		t.Fatalf("ovUTC = %+v, want Today.Total=0 Week.Total=2", ovUTC)
 	}
 
-	// ContactStats for Ali in Istanbul vs New York.
+	// ContactStats for Ali in Istanbul vs New York (DM sessions only: session a).
 	csIst, err := s.ContactStats(ctx, "905301111111@s.whatsapp.net", ist)
 	if err != nil {
 		t.Fatalf("ContactStats ist: %v", err)
 	}
-	if csIst.Total != 3 || csIst.Ghost != 1 || csIst.Sent != 1 || csIst.Audio != 2 || csIst.Blip != 1 {
+	if csIst.Total != 1 || csIst.Ghost != 1 || csIst.Sent != 0 || csIst.Audio != 1 || csIst.Blip != 0 {
 		t.Fatalf("csIst counts = %+v", csIst)
 	}
-	if csIst.AvgTypedMs != 7000 || csIst.LongestTypedMs != 15000 {
-		t.Fatalf("csIst typed = avg:%d longest:%d, want 7000/15000", csIst.AvgTypedMs, csIst.LongestTypedMs)
+	if csIst.AvgTypedMs != 5000 || csIst.LongestTypedMs != 5000 {
+		t.Fatalf("csIst typed = avg:%d longest:%d, want 5000/5000", csIst.AvgTypedMs, csIst.LongestTypedMs)
 	}
 	if csIst.LastSeenTypingAt == nil || !csIst.LastSeenTypingAt.Equal(tA.Add(5*time.Second)) {
 		t.Fatalf("csIst LastSeenTypingAt = %v, want %v", csIst.LastSeenTypingAt, tA.Add(5*time.Second))
@@ -492,8 +492,8 @@ func TestOverviewAndContactStatsTimezones(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ContactStats ny: %v", err)
 	}
-	// Session A in New York is Sunday 17:30 -> Hour[17] == 1, Day[6] (Sunday) >= 1.
-	if csNY.HourHistogram[17] != 1 || csNY.DayHistogram[6] < 1 {
+	// Session A in New York is Sunday 17:30 -> Hour[17] == 1, Day[6] (Sunday) == 1.
+	if csNY.HourHistogram[17] != 1 || csNY.DayHistogram[6] != 1 {
 		t.Fatalf("csNY histograms: hour[17]=%d day[6]=%d", csNY.HourHistogram[17], csNY.DayHistogram[6])
 	}
 

@@ -153,7 +153,7 @@ func (s *Store) ContactStats(ctx context.Context, id string, loc *time.Location)
 		return ContactStats{}, err
 	}
 
-	query := `SELECT state, media, typed_ms, started_at, last_signal_at FROM sessions WHERE sender_id = ?`
+	query := `SELECT state, media, typed_ms, started_at, last_signal_at FROM sessions WHERE sender_id = ? AND is_group = 0`
 	if isGroup {
 		query = `SELECT state, media, typed_ms, started_at, last_signal_at FROM sessions WHERE chat_id = ?`
 	}

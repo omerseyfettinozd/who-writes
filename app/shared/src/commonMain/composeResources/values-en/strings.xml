@@ -310,8 +310,9 @@
     <string name="detail_copied">Copied</string>
     <string name="detail_open_whatsapp">Open in WhatsApp</string>
     <string name="detail_unsaved_cd">Not in your contacts</string>
-    <string name="detail_no_activity_title">Hasn't typed yet</string>
+    <string name="detail_no_activity_title">Hasn't typed to you directly</string>
     <string name="detail_no_activity_subtitle">Statistics show up here once they start typing.</string>
+    <string name="detail_no_activity_from_group_subtitle">Check the group page for group activity</string>
     <string name="detail_vip_title">VIP — also notify during quiet hours</string>
     <string name="detail_history_title">History</string>
     <string name="group_subtitle">%1$d members · %2$d typed</string>

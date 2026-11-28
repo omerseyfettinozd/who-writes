@@ -248,6 +248,7 @@ fun App(
 
     var savedTopRoute by rememberSaveable { mutableStateOf(initialTopTab) }
     var savedDetailChatId by rememberSaveable { mutableStateOf(initialDeepLinkId) }
+    var savedDetailFromGroup by rememberSaveable { mutableStateOf(false) }
     var settingsEnterToken by rememberSaveable { mutableIntStateOf(0) }
     var initialDeepLinkHandled by rememberSaveable { mutableStateOf(false) }
 
@@ -270,6 +271,7 @@ fun App(
         appViewModel.selectTab(tab)
         savedTopRoute = tab.route
         savedDetailChatId = null
+        savedDetailFromGroup = false
         if (tab == AppTab.SETTINGS) {
             settingsEnterToken++
         }
@@ -305,11 +307,11 @@ fun App(
         }
     }
 
-    fun loadChat(id: String, summary: ChatSummary? = null) {
+    fun loadChat(id: String, summary: ChatSummary? = null, openedFromGroup: Boolean = false) {
         if (isGroupId(id)) {
             groupPulseViewModel.load(id, summary)
         } else {
-            contactDetailViewModel.load(id, summary)
+            contactDetailViewModel.load(id, summary, openedFromGroup = openedFromGroup)
         }
     }
 
@@ -444,9 +446,9 @@ fun App(
                         if (!detailId.isNullOrBlank()) {
                             if (isDualPane) {
                                 chatsViewModel.selectChat(detailId)
-                                loadChat(detailId)
+                                loadChat(detailId, openedFromGroup = savedDetailFromGroup)
                             } else if (currentRoute != Routes.CONTACT_DETAIL) {
-                                loadChat(detailId)
+                                loadChat(detailId, openedFromGroup = savedDetailFromGroup)
                                 navController.navigate(Routes.contactDetail(detailId)) {
                                     launchSingleTop = true
                                 }
@@ -479,15 +481,17 @@ fun App(
                     }
                 }
 
-                val openChat: (String, ChatSummary?) -> Unit = { id, summary ->
+                val openChat: (String, ChatSummary?, Boolean) -> Unit = { id, summary, openedFromGroup ->
                     feedViewModel.dismissOverlays()
                     chatsViewModel.selectChat(id)
-                    loadChat(id, summary)
+                    loadChat(id, summary, openedFromGroup = openedFromGroup)
                     if (isDualPane) {
                         navigateTopTab(AppTab.CHATS)
                         savedDetailChatId = id
+                        savedDetailFromGroup = openedFromGroup
                     } else {
                         savedDetailChatId = id
+                        savedDetailFromGroup = openedFromGroup
                         appViewModel.selectTab(AppTab.CHATS)
                         navController.navigate(Routes.contactDetail(id))
                     }
@@ -506,7 +510,7 @@ fun App(
                             onClearGroupRule = groupPulseViewModel::clearGroupRule,
                             onSetParticipantMode = groupPulseViewModel::setParticipantMode,
                             onClearParticipantRule = groupPulseViewModel::clearParticipantRule,
-                            onOpenContact = { memberId -> openChat(memberId, null) },
+                            onOpenContact = { memberId -> openChat(memberId, null, true) },
                             onLoadMoreSessions = groupPulseViewModel::loadMoreSessions,
                             onDeleteSession = groupPulseViewModel::deleteSession,
                             onRetry = groupPulseViewModel::reload,
@@ -603,7 +607,7 @@ fun App(
                                         onMuteSession = feedViewModel::muteSession,
                                         onUnmuteSession = feedViewModel::unmuteSession,
                                         onToggleQuickVip = feedViewModel::toggleVipForSession,
-                                        onOpenContact = { contactId -> openChat(contactId, null) },
+                                        onOpenContact = { contactId -> openChat(contactId, null, false) },
                                         onCopyText = platform::copyToClipboard,
                                         onOpenWhatsAppChat = { digits ->
                                             if (!digits.isNullOrBlank()) {
@@ -630,7 +634,7 @@ fun App(
                                         onSegmentChange = chatsViewModel::setSegment,
                                         onActiveOnlyChange = chatsViewModel::setActiveOnly,
                                         onQueryChange = chatsViewModel::setQuery,
-                                        onSelectChat = { chat -> openChat(chat.id, chat) },
+                                        onSelectChat = { chat -> openChat(chat.id, chat, false) },
                                         onLoadMore = chatsViewModel::loadMore,
                                         onRetry = {
                                             sharedRules.clearError()
@@ -658,7 +662,7 @@ fun App(
                                         } else {
                                             contactDetailState.contactId == chatId
                                         }
-                                        if (!loaded) loadChat(chatId)
+                                        if (!loaded) loadChat(chatId, openedFromGroup = savedDetailFromGroup)
                                     }
                                     chatDetail(chatId, true)
                                 }

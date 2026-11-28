@@ -296,7 +296,7 @@ func chatMatches(query string, c model.ChatSummary) bool {
 }
 
 func (s *Store) chatAggregates(ctx context.Context, isGroup bool, onlyID string) (map[string]chatAgg, error) {
-	key, cond := "sender_id", "1=1"
+	key, cond := "sender_id", "is_group = 0" // Kişiler: yalnız birebir (DM) oturumlar
 	if isGroup {
 		key, cond = "chat_id", "is_group = 1"
 	}

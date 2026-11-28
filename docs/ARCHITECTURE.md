@@ -291,7 +291,7 @@ Hata kodları: `-32602` geçersiz param, `-32601` bilinmeyen yöntem, `1001` eş
 
 | Yöntem | Params | Sonuç |
 |---|---|---|
-| `chats.list` | `{kind:"contact"\|"group", activeOnly?: bool (vars. true), query?, limit? (vars. 100), offset?}` | `{items: ChatSummary[], total}` son etkinliğe göre (etkinliksizler isme göre) |
+| `chats.list` | `{kind:"contact"\|"group", activeOnly?: bool (vars. true), query?, limit? (vars. 100), offset?}` | `{items: ChatSummary[], total}` son etkinliğe göre (etkinliksizler isme göre). Kişi sayaçları (`ChatSummary`, `stats.contact`) ve `activeOnly` ("yalnız yazanlar") filtresi **yalnız birebir (DM) oturumlarına dayanır**; grupta yazmalar yalnızca `groups.pulse` üye istatistiklerinde ve `chats.list{kind:"group"}` içinde görünür. |
 | `groups.pulse` | `{groupId}` | `GroupPulse` |
 | `chats.get` | `{id}` (kişi JID'i ya da grup JID'i) | `ChatSummary` — etkinliği olmasa da döner; bilinmeyen kişi için §B kuralıyla numaradan üretilir; geçersiz id → -32602 |
 

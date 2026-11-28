@@ -121,8 +121,8 @@ func TestListChatsContactsActiveAndAll(t *testing.T) {
 		{
 			name: "activeOnly sorted by last activity desc",
 			q:    ChatsQuery{Kind: "contact", ActiveOnly: true, ExcludeIDs: self},
-			// Ali m20 (live g4), Zeki m12 (g2), Çivii m9 (d3), LID m4, dot m3
-			wantIDs:    []string{pnAli, pnPush, pnCivi, lidSess, pnDot},
+			// DM sessions only: Çivii m9 (d3), Ali m5 (d2), LID m4 (d6), dot m3 (d5), Zeki m2 (d4)
+			wantIDs:    []string{pnCivi, pnAli, lidSess, pnDot, pnPush},
 			wantTotal:  5,
 			wantAbsent: []string{pnBare, lidNone, pnSelf},
 		},
@@ -130,14 +130,14 @@ func TestListChatsContactsActiveAndAll(t *testing.T) {
 			name: "all: saved + meaningful push + active; no unnamed LID without sessions, no self",
 			q:    ChatsQuery{Kind: "contact", ActiveOnly: false, ExcludeIDs: self},
 			// active ones first, never active none left (Bare has neither name nor push)
-			wantIDs:    []string{pnAli, pnPush, pnCivi, lidSess, pnDot},
+			wantIDs:    []string{pnCivi, pnAli, lidSess, pnDot, pnPush},
 			wantTotal:  5,
 			wantAbsent: []string{pnBare, lidNone, pnSelf},
 		},
 		{
 			name:      "paging keeps total",
 			q:         ChatsQuery{Kind: "contact", ActiveOnly: true, ExcludeIDs: self, Limit: 2, Offset: 1},
-			wantIDs:   []string{pnPush, pnCivi},
+			wantIDs:   []string{pnAli, lidSess},
 			wantTotal: 5,
 		},
 		{
@@ -149,7 +149,7 @@ func TestListChatsContactsActiveAndAll(t *testing.T) {
 		{
 			name:      "self excluded through LID alias",
 			q:         ChatsQuery{Kind: "contact", ActiveOnly: false, ExcludeIDs: []string{lidSelf}},
-			wantIDs:   []string{pnAli, pnPush, pnCivi, lidSess, pnDot},
+			wantIDs:   []string{pnCivi, pnAli, lidSess, pnDot, pnPush},
 			wantTotal: 5,
 		},
 	}
@@ -203,19 +203,20 @@ func TestListChatsFieldsAndTitles(t *testing.T) {
 	if ali.Title != "Ali Veli" || ali.Subtitle != "+90 532 100 00 01" || !ali.IsSaved || ali.SavedName != "Ali Veli" || ali.Phone != "905321000001" {
 		t.Fatalf("ali identity = %+v", ali)
 	}
-	// Sessions as sender: d1 ghost, d2 sent+audio, g1 ghost, g4 composing.
-	if ali.Total != 4 || ali.Ghost != 2 || ali.Sent != 1 || ali.Audio != 1 {
+	// DM sessions only: d1 ghost (m1), d2 sent+audio (m5). Group sessions g1/g4 excluded.
+	if ali.Total != 2 || ali.Ghost != 1 || ali.Sent != 1 || ali.Audio != 1 {
 		t.Fatalf("ali counts = %+v", ali)
 	}
-	if ali.LastState != model.SessionComposing || ali.LastActivityAt == nil || *ali.LastActivityAt != chatBase.Add(20*time.Minute).UnixMilli() {
-		t.Fatalf("ali last = state %q at %v", ali.LastState, ali.LastActivityAt)
+	if ali.LastState != model.SessionSent || ali.LastActivityAt == nil || *ali.LastActivityAt != chatBase.Add(5*time.Minute).UnixMilli() ||
+		ali.LastTypedMs == nil || *ali.LastTypedMs != 3000 {
+		t.Fatalf("ali last = state %q at %v typed=%v", ali.LastState, ali.LastActivityAt, ali.LastTypedMs)
 	}
 	if ali.Mode != model.ModeLog || !ali.VIP {
 		t.Fatalf("ali rule mode=%q vip=%v", ali.Mode, ali.VIP)
 	}
 
 	civi := by[pnCivi]
-	if civi.PushName != "civi" || civi.Title != "Çivii" || civi.LastTypedMs == nil || *civi.LastTypedMs != 2000 && civi.LastState != model.SessionSent {
+	if civi.PushName != "civi" || civi.Title != "Çivii" || civi.LastTypedMs == nil || *civi.LastTypedMs != 2000 || civi.LastState != model.SessionAbandoned {
 		t.Fatalf("civi = %+v", civi)
 	}
 	if civi.Mode != "" || civi.VIP {
@@ -585,9 +586,9 @@ func TestGetChat(t *testing.T) {
 			!got.IsSaved || got.SavedName != "Ali Veli" || got.Phone != "905321000001" {
 			t.Fatalf("saved identity = %+v", got)
 		}
-		if got.Total != 4 || got.Ghost != 2 || got.Sent != 1 || got.Audio != 1 ||
-			got.LastState != model.SessionComposing || got.LastActivityAt == nil ||
-			*got.LastActivityAt != chatBase.Add(20*time.Minute).UnixMilli() ||
+		if got.Total != 2 || got.Ghost != 1 || got.Sent != 1 || got.Audio != 1 ||
+			got.LastState != model.SessionSent || got.LastActivityAt == nil ||
+			*got.LastActivityAt != chatBase.Add(5*time.Minute).UnixMilli() ||
 			got.Mode != model.ModeLog || !got.VIP {
 			t.Fatalf("saved aggregates/rule = %+v", got)
 		}
@@ -600,7 +601,7 @@ func TestGetChat(t *testing.T) {
 		}
 		if got.Title != "~ Zeki" || got.Subtitle != "+90 532 100 00 03 · Rehberde kayıtlı değil" ||
 			got.IsSaved || got.SavedName != "" || got.PushName != "Zeki" || got.Phone != "905321000003" ||
-			got.Total != 2 || got.Ghost != 1 || got.Sent != 1 || got.Audio != 1 {
+			got.Total != 1 || got.Ghost != 0 || got.Sent != 1 || got.Audio != 0 {
 			t.Fatalf("unsaved+push = %+v", got)
 		}
 	})
@@ -689,4 +690,114 @@ func TestGetChat(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestContactsDMOnlyExcludesGroupTypers(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openTestStore(t)
+
+	const (
+		pnBoth        = "905321110001@s.whatsapp.net"
+		pnDMOnly      = "905321110002@s.whatsapp.net"
+		pnGrpOnly     = "905321110003@s.whatsapp.net" // saved, but only typed in a group
+		pnGrpOnlyBare = "905321110004@s.whatsapp.net" // unsaved, no push, only typed in a group
+		grp           = "120363111001@g.us"
+	)
+
+	if err := s.UpsertContacts(ctx, []model.Contact{
+		{ID: pnBoth, Name: "Hem DM Hem Grup"},
+		{ID: pnDMOnly, Name: "Yalnız DM"},
+		{ID: pnGrpOnly, Name: "Yalnız Grup"},
+		{ID: pnGrpOnlyBare},
+		{ID: grp, Name: "Proje Grubu", IsGroup: true, MemberCount: 4},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := func(n int) time.Time { return chatBase.Add(time.Duration(n) * time.Minute) }
+	// DM sessions: pnDMOnly at m(2), pnBoth at m(1).
+	seedSession(t, s, "dm1", pnBoth, pnBoth, false, model.SessionSent, "", m(1), 1500)
+	seedSession(t, s, "dm2", pnDMOnly, pnDMOnly, false, model.SessionAbandoned, model.MediaAudio, m(2), 2500)
+	// Group sessions (newer than DM): pnBoth at m(10), pnGrpOnly at m(11), pnGrpOnlyBare at m(12).
+	seedSession(t, s, "gr1", grp, pnBoth, true, model.SessionAbandoned, model.MediaAudio, m(10), 4000)
+	seedSession(t, s, "gr2", grp, pnGrpOnly, true, model.SessionAbandoned, "", m(11), 3000)
+	seedSession(t, s, "gr3", grp, pnGrpOnlyBare, true, model.SessionSent, "", m(12), 2000)
+
+	// 1. chats.list{kind:"contact", activeOnly:true} includes only DM typers.
+	active, total, err := s.ListChats(ctx, ChatsQuery{Kind: "contact", ActiveOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalStrings(chatIDs(active), []string{pnDMOnly, pnBoth}) || total != 2 {
+		t.Fatalf("active contacts = %v total=%d, want [%s %s] total=2", chatIDs(active), total, pnDMOnly, pnBoth)
+	}
+	if active[1].ID != pnBoth || active[1].Total != 1 || active[1].Ghost != 0 || active[1].Sent != 1 || active[1].Audio != 0 ||
+		active[1].LastState != model.SessionSent || active[1].LastActivityAt == nil ||
+		*active[1].LastActivityAt != m(1).UnixMilli() {
+		t.Fatalf("pnBoth summary leaked group session = %+v", active[1])
+	}
+
+	// 2. chats.list{kind:"contact", activeOnly:false} lists saved pnGrpOnly with zero DM counts, excludes bare group-only contact.
+	all, total, err := s.ListChats(ctx, ChatsQuery{Kind: "contact", ActiveOnly: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalStrings(chatIDs(all), []string{pnDMOnly, pnBoth, pnGrpOnly}) || total != 3 {
+		t.Fatalf("all contacts = %v total=%d, want [%s %s %s] total=3", chatIDs(all), total, pnDMOnly, pnBoth, pnGrpOnly)
+	}
+	grpOnlySum := all[2]
+	if grpOnlySum.Total != 0 || grpOnlySum.Ghost != 0 || grpOnlySum.Sent != 0 || grpOnlySum.Audio != 0 ||
+		grpOnlySum.LastActivityAt != nil || grpOnlySum.LastState != "" {
+		t.Fatalf("group-only contact must have zero DM counts: %+v", grpOnlySum)
+	}
+
+	// 3. GetChat reflects DM-only counts as well.
+	gotGrpOnly, err := s.GetChat(ctx, pnGrpOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotGrpOnly.Total != 0 || gotGrpOnly.Ghost != 0 || gotGrpOnly.Sent != 0 || gotGrpOnly.LastActivityAt != nil || gotGrpOnly.LastState != "" {
+		t.Fatalf("GetChat(group-only) = %+v", gotGrpOnly)
+	}
+	gotBoth, err := s.GetChat(ctx, pnBoth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotBoth.Total != 1 || gotBoth.Sent != 1 || gotBoth.Ghost != 0 || gotBoth.LastState != model.SessionSent ||
+		gotBoth.LastActivityAt == nil || *gotBoth.LastActivityAt != m(1).UnixMilli() {
+		t.Fatalf("GetChat(both) = %+v", gotBoth)
+	}
+
+	// 4. GroupPulse member stats still count all group sessions unchanged.
+	pulse, err := s.GroupPulse(ctx, grp, time.UTC, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pulse.Group.Total != 3 || pulse.Group.Ghost != 2 || pulse.Group.Sent != 1 || len(pulse.Members) != 3 {
+		t.Fatalf("pulse group/members = %+v / %+v", pulse.Group, pulse.Members)
+	}
+	memByID := map[string]model.MemberStat{}
+	for _, mem := range pulse.Members {
+		memByID[mem.ID] = mem
+	}
+	if memByID[pnGrpOnly].Ghost != 1 || memByID[pnGrpOnly].Total != 1 ||
+		memByID[pnGrpOnlyBare].Sent != 1 || memByID[pnBoth].Ghost != 1 || memByID[pnBoth].Audio != 1 {
+		t.Fatalf("pulse member stats = %+v", memByID)
+	}
+
+	// 5. ContactStats counts DM sessions only.
+	stGrpOnly, err := s.ContactStats(ctx, pnGrpOnly, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stGrpOnly.Total != 0 || stGrpOnly.Ghost != 0 || stGrpOnly.LastSeenTypingAt != nil {
+		t.Fatalf("ContactStats(group-only) = %+v", stGrpOnly)
+	}
+	stBoth, err := s.ContactStats(ctx, pnBoth, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stBoth.Total != 1 || stBoth.Sent != 1 || stBoth.Ghost != 0 || stBoth.Audio != 0 || stBoth.LongestTypedMs != 1500 {
+		t.Fatalf("ContactStats(both) = %+v", stBoth)
+	}
 }
