@@ -69,16 +69,19 @@ type liveNotif struct {
 // Service coordinates WhatsApp signals, typing session detection, rule
 // evaluation, persistence, notifications, and API event fan-out.
 type Service struct {
-	opts        Options
-	log         *slog.Logger
-	clock       engine.Clock
-	loc         *time.Location
-	notifier    notify.Notifier
-	store       *store.Store
-	wa          waClient
-	engine      *engine.Engine
-	resolver    *rules.Resolver
-	rateLimiter *rules.RateLimiter
+	opts  Options
+	log   *slog.Logger
+	clock engine.Clock
+
+	pushNameMu      sync.Mutex
+	pushNamePending bool
+	loc             *time.Location
+	notifier        notify.Notifier
+	store           *store.Store
+	wa              waClient
+	engine          *engine.Engine
+	resolver        *rules.Resolver
+	rateLimiter     *rules.RateLimiter
 
 	settingsMu sync.RWMutex
 	settings   model.Settings
@@ -476,7 +479,28 @@ func (s *Service) handleWAPushName(jid, pushName string) {
 		s.names[jid] = contactDisplayName(c)
 		s.namesMu.Unlock()
 	}
-	s.publish(api.Event{Method: api.EventContactsChanged, Params: struct{}{}})
+	s.schedulePushNameEvent()
+}
+
+// pushNameEventDelay coalesces bursts of push-name updates (history sync can
+// deliver hundreds at once) into a single contacts.changed event.
+const pushNameEventDelay = 2 * time.Second
+
+func (s *Service) schedulePushNameEvent() {
+	s.pushNameMu.Lock()
+	defer s.pushNameMu.Unlock()
+	if s.pushNamePending {
+		return
+	}
+	s.pushNamePending = true
+	s.clock.AfterFunc(pushNameEventDelay, func() {
+		s.pushNameMu.Lock()
+		s.pushNamePending = false
+		s.pushNameMu.Unlock()
+		if !s.isClosed() {
+			s.publish(api.Event{Method: api.EventContactsChanged, Params: struct{}{}})
+		}
+	})
 }
 
 // ---------- Engine event pump ----------
