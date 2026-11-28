@@ -1,0 +1,16 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Who Writes
+GenericName=WhatsApp Typing Monitor
+GenericName[tr]=WhatsApp Yazma Takipçisi
+Comment=Get notified when someone types or erases a message on WhatsApp
+Comment[tr]=WhatsApp'ta biri yazmaya başladığında veya yazıp sildiğinde anında bildirim al
+Exec=WhoWrites %u
+Icon=who-writes
+Terminal=false
+Categories=Network;InstantMessaging;Utility;
+Keywords=whatsapp;typing;ghost;notifications;yaziyor;
+MimeType=x-scheme-handler/whowrites;
+StartupNotify=true
+StartupWMClass=io-whowrites-desktop-MainKt

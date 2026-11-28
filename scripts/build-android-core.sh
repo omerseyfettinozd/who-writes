@@ -41,9 +41,11 @@ mkdir -p "$OUT_DIR"
 
 echo "== Binding ./mobile -> $OUT_AAR"
 gomobile bind \
-    -target=android/arm64,android/arm \
+    -target=android/arm64,android/arm,android/amd64 \
     -androidapi 26 \
     -javapkg io.whowrites.core \
+    -ldflags="-s -w" \
+    -trimpath \
     -o "$OUT_AAR" \
     ./mobile
 
