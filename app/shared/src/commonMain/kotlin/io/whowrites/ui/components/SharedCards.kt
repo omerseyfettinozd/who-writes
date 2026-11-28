@@ -41,6 +41,14 @@ import io.whowrites.shared.resources.action_retry
 import io.whowrites.shared.resources.contact_rule_card_title
 import io.whowrites.shared.resources.error_core_connection
 import io.whowrites.shared.resources.mode_all
+import io.whowrites.shared.resources.mode_desc_all
+import io.whowrites.shared.resources.mode_desc_ghost
+import io.whowrites.shared.resources.mode_desc_log
+import io.whowrites.shared.resources.mode_desc_off
+import io.whowrites.shared.resources.mode_short_all
+import io.whowrites.shared.resources.mode_short_ghost
+import io.whowrites.shared.resources.mode_short_log
+import io.whowrites.shared.resources.mode_short_off
 import io.whowrites.shared.resources.mode_ghost
 import io.whowrites.shared.resources.mode_log
 import io.whowrites.shared.resources.mode_off
@@ -290,6 +298,33 @@ fun PrivacyGuideCard(
     }
 }
 
+/** Short, never-truncated labels for 4-way selectors: Hepsi · Silme · Sessiz · Kapalı. */
+@Composable
+fun ruleModeShortLabel(mode: String): String = when (mode) {
+    RuleMode.ALL -> stringResource(Res.string.mode_short_all)
+    RuleMode.GHOST -> stringResource(Res.string.mode_short_ghost)
+    RuleMode.LOG -> stringResource(Res.string.mode_short_log)
+    else -> stringResource(Res.string.mode_short_off)
+}
+
+/** Short labels for all four modes, resolved in composition (selectors take a plain lambda). */
+@Composable
+fun modeShortLabels(): Map<String, String> = mapOf(
+    RuleMode.ALL to ruleModeShortLabel(RuleMode.ALL),
+    RuleMode.GHOST to ruleModeShortLabel(RuleMode.GHOST),
+    RuleMode.LOG to ruleModeShortLabel(RuleMode.LOG),
+    RuleMode.OFF to ruleModeShortLabel(RuleMode.OFF),
+)
+
+/** One-line description of what a mode does. */
+@Composable
+fun ruleModeDescription(mode: String): String = when (mode) {
+    RuleMode.ALL -> stringResource(Res.string.mode_desc_all)
+    RuleMode.GHOST -> stringResource(Res.string.mode_desc_ghost)
+    RuleMode.LOG -> stringResource(Res.string.mode_desc_log)
+    else -> stringResource(Res.string.mode_desc_off)
+}
+
 @Composable
 fun ruleModeLabel(mode: String): String = when (mode) {
     RuleMode.ALL -> stringResource(Res.string.mode_all)
@@ -310,7 +345,7 @@ fun QuickRuleDialog(
 ) {
     var selected by remember(initialMode) { mutableStateOf(initialMode) }
     val allModes = listOf(RuleMode.ALL, RuleMode.GHOST, RuleMode.LOG, RuleMode.OFF)
-    val labels = allModes.associateWith { ruleModeLabel(it) }
+    val labels = allModes.associateWith { ruleModeShortLabel(it) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

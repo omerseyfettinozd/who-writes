@@ -9,6 +9,7 @@ import io.whowrites.model.ConnState
 import io.whowrites.model.Settings
 import io.whowrites.model.Status
 import io.whowrites.util.systemNowMs
+import io.whowrites.util.tomorrowMidnightMs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -125,12 +126,18 @@ class AppViewModel(
         applySettings(settings)
     }
 
-    fun resumeNotifications() {
+    fun resumeNotifications() = setPausedUntil(0L)
+
+    fun pauseFor(durationMs: Long) = setPausedUntil(clock() + durationMs)
+
+    fun pauseUntilTomorrow() = setPausedUntil(tomorrowMidnightMs(clock()))
+
+    private fun setPausedUntil(untilMs: Long) {
         vmScope.launch {
             try {
                 val updated = api.settingsSet(
                     buildJsonObject {
-                        put("pausedUntil", 0L)
+                        put("pausedUntil", untilMs)
                     },
                 )
                 applySettings(updated)

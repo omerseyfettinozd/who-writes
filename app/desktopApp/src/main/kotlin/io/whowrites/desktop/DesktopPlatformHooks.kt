@@ -32,18 +32,20 @@ class DesktopPlatformHooks(
 
     override val isDesktop: Boolean = true
 
-    override fun openWhatsApp() {
-        val uri = URI(WHATSAPP_WEB_URL)
+    override fun openWhatsApp() = openUrl(WHATSAPP_WEB_URL)
+
+    override fun openUrl(url: String) {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return
         val opened = runCatching { desktopBrowserOpener(uri) }.getOrDefault(false)
         if (opened) return
 
         val lowerOs = osName.lowercase()
         when {
             lowerOs.contains("linux") -> {
-                runCatching { commandLauncher(listOf("xdg-open", WHATSAPP_WEB_URL)) }
+                runCatching { commandLauncher(listOf("xdg-open", url)) }
             }
             lowerOs.contains("win") -> {
-                runCatching { commandLauncher(listOf("rundll32", "url.dll,FileProtocolHandler", WHATSAPP_WEB_URL)) }
+                runCatching { commandLauncher(listOf("rundll32", "url.dll,FileProtocolHandler", url)) }
             }
         }
     }

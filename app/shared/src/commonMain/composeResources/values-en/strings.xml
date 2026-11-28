@@ -26,8 +26,6 @@
     <string name="mode_off">Off</string>
 
     <string name="nav_feed">Feed</string>
-    <string name="nav_contacts">Contacts</string>
-    <string name="nav_rules">Rules</string>
     <string name="nav_settings">Settings</string>
 
     <string name="status_listening">Listening</string>
@@ -165,7 +163,7 @@
     <string name="rules_timing_seconds">%1$d s</string>
     <string name="rules_timing_seconds_dec">%1$s s</string>
 
-    <string name="rules_list_title">Rule list</string>
+    <string name="rules_list_title">Custom rules</string>
     <string name="rules_list_desc">Custom rules for contacts, groups, and group participants.</string>
     <string name="rules_list_empty">No custom rules</string>
     <string name="rules_delete_cd">Delete rule</string>
@@ -256,4 +254,75 @@
     <!-- Date / Time -->
     <string name="date_today">Today</string>
     <string name="date_yesterday">Yesterday</string>
+
+    <!-- v2.1 -->
+    <string name="nav_chats">Chats</string>
+    <string name="mode_short_all">All</string>
+    <string name="mode_short_ghost">Deleted</string>
+    <string name="mode_short_log">Silent</string>
+    <string name="mode_short_off">Off</string>
+    <string name="mode_desc_all">Typing + typed-and-deleted alerts</string>
+    <string name="mode_desc_ghost">Typed-and-deleted alerts only</string>
+    <string name="mode_desc_log">No alerts, still recorded</string>
+    <string name="mode_desc_off">Nothing is recorded</string>
+    <string name="mode_default_in_use">Using the default</string>
+    <string name="mode_group_setting_in_use">Using the group setting</string>
+    <string name="mode_reset_default">Reset to default</string>
+    <string name="chats_title">Chats</string>
+    <string name="chats_summary">%1$d people · %2$d groups typed</string>
+    <string name="chats_segment_people">People</string>
+    <string name="chats_segment_groups">Groups</string>
+    <string name="chats_active_only">Typers only</string>
+    <string name="chats_empty_title">No chats found</string>
+    <string name="chats_empty_active_subtitle">Nobody has typed yet. Turn off 'Typers only' to see your whole address book.</string>
+    <string name="chats_empty_all_subtitle">No chat matches your search.</string>
+    <string name="chats_select_prompt_title">Select a chat</string>
+    <string name="chats_select_prompt_subtitle">Pick a person or group on the left for details and notification mode.</string>
+    <string name="chat_last_state">Last: %1$s</string>
+    <string name="chat_last_state_duration">Last: %1$s · %2$s</string>
+    <string name="chat_last_group">Last: %1$s %2$s</string>
+    <string name="chat_verb_abandoned">typed &amp; deleted</string>
+    <string name="chat_verb_sent">sent</string>
+    <string name="chat_verb_composing">is typing</string>
+    <string name="chat_verb_other">typed</string>
+    <string name="chat_counter_ghost">%1$d deleted</string>
+    <string name="chat_counter_sent">%1$d sent</string>
+    <string name="chat_counter_audio">%1$d voice</string>
+    <string name="chat_menu_vip_on">Make VIP</string>
+    <string name="chat_menu_vip_off">Remove VIP</string>
+    <string name="detail_copy_number">Copy number</string>
+    <string name="detail_copied">Copied</string>
+    <string name="detail_open_whatsapp">Open in WhatsApp</string>
+    <string name="detail_unsaved_cd">Not in your contacts</string>
+    <string name="detail_no_activity_title">Hasn't typed yet</string>
+    <string name="detail_no_activity_subtitle">Statistics show up here once they start typing.</string>
+    <string name="detail_vip_title">VIP — also notify during quiet hours</string>
+    <string name="detail_history_title">History</string>
+    <string name="group_subtitle">%1$d members · %2$d typed</string>
+    <string name="group_typing_now">Typing now</string>
+    <string name="group_mode_title">Group notification mode</string>
+    <string name="group_member_rules">Member rules: %1$d</string>
+    <string name="group_leaders_title">Most typed &amp; deleted</string>
+    <string name="group_all_members">All members</string>
+    <string name="group_heatmap_title">Group hourly heatmap</string>
+    <string name="group_busiest">Busiest: %1$s %2$s</string>
+    <string name="group_members_count">Members (%1$d)</string>
+    <string name="group_members_empty">No member info yet.</string>
+    <string name="group_history_title">Group history</string>
+    <string name="group_member_mode_label">Notification mode in this group</string>
+    <string name="group_member_go_contact">Go to contact page</string>
+    <string name="group_toggle_members_cd">Expand or collapse members</string>
+    <string name="day_full_mon">Monday</string>
+    <string name="day_full_tue">Tuesday</string>
+    <string name="day_full_wed">Wednesday</string>
+    <string name="day_full_thu">Thursday</string>
+    <string name="day_full_fri">Friday</string>
+    <string name="day_full_sat">Saturday</string>
+    <string name="day_full_sun">Sunday</string>
+    <string name="feed_pause_sheet_title">Pause notifications</string>
+    <string name="feed_pause_sheet_desc">Recording continues, only alerts stop.</string>
+    <string name="settings_rules_title">Notification rules</string>
+    <string name="settings_rules_desc">Who you get alerts from and when.</string>
+    <string name="rules_quiet_range">Time range</string>
+    <string name="rules_advanced_toggle">Advanced timings</string>
 </resources>

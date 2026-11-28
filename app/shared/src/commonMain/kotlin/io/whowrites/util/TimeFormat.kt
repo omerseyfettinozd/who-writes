@@ -194,14 +194,34 @@ fun maskPhone(raw: String): String {
 
 fun stripJidDomain(jid: String): String = jid.substringBefore('@').ifBlank { jid }
 
-fun Contact.displayName(): String =
-    name.ifBlank { pushName.orEmpty().ifBlank { phone.orEmpty().ifBlank { stripJidDomain(id) } } }
+fun Contact.displayName(): String = fallbackIdentity().title
 
 fun Session.senderDisplayName(): String =
-    senderName.ifBlank { stripJidDomain(senderId) }
+    senderTitle.orEmpty().ifBlank { senderName }.ifBlank { stripJidDomain(senderId) }
 
 fun Session.chatDisplayName(): String =
-    chatName.ifBlank { stripJidDomain(chatId) }
+    chatTitle.orEmpty().ifBlank { chatName }.ifBlank { stripJidDomain(chatId) }
+
+/**
+ * Short chat timestamp for list cards: "14:25" today, "Dün"/"Yesterday", otherwise "25 Kas".
+ */
+fun formatChatTime(
+    epochMs: Long,
+    nowMs: Long,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+    isEnglish: Boolean = false,
+): String {
+    val ldt = epochMsToLocalDateTime(epochMs, timeZone)
+    val today = epochMsToLocalDateTime(nowMs, timeZone).date
+    return when (today.toEpochDays() - ldt.date.toEpochDays()) {
+        0L -> formatClockTime(epochMs, timeZone)
+        1L -> if (isEnglish) "Yesterday" else "Dün"
+        else -> {
+            val month = if (isEnglish) MONTHS_EN_SHORT[ldt.month.ordinal] else MONTHS_TR_SHORT[ldt.month.ordinal]
+            "${ldt.day} $month"
+        }
+    }
+}
 
 fun Session.liveDurationMs(nowMs: Long): Long =
     if (isOpen) (nowMs - startedAt).coerceAtLeast(0L) else typedMs.coerceAtLeast(0L)

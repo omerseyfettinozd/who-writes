@@ -302,6 +302,8 @@ class FeedViewModel(
         if (q.isEmpty()) return true
         return session.senderName.lowercase().contains(q) ||
             session.chatName.lowercase().contains(q) ||
+            session.senderTitle.orEmpty().lowercase().contains(q) ||
+            session.chatTitle.orEmpty().lowercase().contains(q) ||
             session.senderId.lowercase().contains(q) ||
             session.chatId.lowercase().contains(q)
     }

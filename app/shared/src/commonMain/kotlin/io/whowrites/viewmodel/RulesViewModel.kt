@@ -6,21 +6,15 @@ import io.whowrites.core.ClientConnection
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
 import io.whowrites.core.JsonRpcCodec
-import io.whowrites.model.Contact
 import io.whowrites.model.QuietHours
 import io.whowrites.model.Rule
 import io.whowrites.model.Settings
 import io.whowrites.model.Timing
-import io.whowrites.util.systemNowMs
-import io.whowrites.util.tomorrowMidnightMs
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -31,22 +25,15 @@ import kotlinx.serialization.json.put
 data class RulesUiState(
     val settings: Settings = Settings(),
     val rules: List<Rule> = emptyList(),
-    val contactsById: Map<String, Contact> = emptyMap(),
-    val nowMs: Long = 0L,
+    /** chat id -> display title (DESIGN v2.1 §B, produced by the core). */
+    val titlesById: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
-) {
-    val isPaused: Boolean
-        get() = settings.pausedUntil > nowMs
-
-    val remainingPauseMs: Long
-        get() = (settings.pausedUntil - nowMs).coerceAtLeast(0L)
-}
+)
 
 class RulesViewModel(
     private val api: CoreApi,
-    private val clock: () -> Long = ::systemNowMs,
     private val onSettingsUpdated: (Settings) -> Unit = {},
     private val json: Json = JsonRpcCodec.DefaultJson,
     scope: CoroutineScope? = null,
@@ -54,10 +41,8 @@ class RulesViewModel(
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
 
-    private val _uiState = MutableStateFlow(RulesUiState(nowMs = clock()))
+    private val _uiState = MutableStateFlow(RulesUiState())
     val uiState: StateFlow<RulesUiState> = _uiState.asStateFlow()
-
-    private var pauseTickerJob: Job? = null
 
     init {
         observeConnection()
@@ -95,21 +80,16 @@ class RulesViewModel(
             try {
                 val settings = api.settingsGet()
                 val rules = api.rulesList().items
-                val contacts = runCatching { api.contactsList(kind = "all", limit = 2000).items }
-                    .getOrDefault(emptyList())
-                val now = clock()
                 _uiState.update {
                     it.copy(
                         settings = settings,
                         rules = rules,
-                        contactsById = contacts.associateBy { c -> c.id },
-                        nowMs = now,
                         isLoading = false,
                         error = null,
                     )
                 }
                 onSettingsUpdated(settings)
-                syncPauseTicker(settings.pausedUntil, now)
+                loadTitles()
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isLoading = false, error = e.message ?: "Failed to load rules")
@@ -136,20 +116,6 @@ class RulesViewModel(
                 put("quietHours", json.encodeToJsonElement(QuietHours.serializer(), quietHours))
             },
         )
-    }
-
-    fun pauseFor(durationMs: Long) {
-        val target = clock() + durationMs
-        patchSettings(buildJsonObject { put("pausedUntil", target) })
-    }
-
-    fun pauseUntilTomorrow() {
-        val target = tomorrowMidnightMs(clock())
-        patchSettings(buildJsonObject { put("pausedUntil", target) })
-    }
-
-    fun resumePause() {
-        patchSettings(buildJsonObject { put("pausedUntil", 0L) })
     }
 
     fun setRateLimit(limit: Int) {
@@ -197,12 +163,10 @@ class RulesViewModel(
             _uiState.update { it.copy(isSaving = true, error = null) }
             try {
                 val updated = api.settingsSet(patch)
-                val now = clock()
                 _uiState.update {
-                    it.copy(settings = updated, nowMs = now, isSaving = false, error = null)
+                    it.copy(settings = updated, isSaving = false, error = null)
                 }
                 onSettingsUpdated(updated)
-                syncPauseTicker(updated.pausedUntil, now)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isSaving = false, error = e.message ?: "settings.set failed")
@@ -211,19 +175,29 @@ class RulesViewModel(
         }
     }
 
-    private fun syncPauseTicker(pausedUntil: Long, nowMs: Long) {
-        pauseTickerJob?.cancel()
-        if (pausedUntil <= nowMs) {
-            pauseTickerJob = null
-            return
-        }
-        pauseTickerJob = vmScope.launch {
-            while (isActive) {
-                delay(15_000L)
-                val now = clock()
-                _uiState.update { it.copy(nowMs = now) }
-                if (now >= _uiState.value.settings.pausedUntil) break
+    /** Resolves display titles for rule targets via paged `chats.list` (all contacts and groups). */
+    private fun loadTitles() {
+        vmScope.launch {
+            val titles = HashMap<String, String>()
+            for (kind in listOf("contact", "group")) {
+                runCatching {
+                    var offset = 0
+                    var pages = 0
+                    while (pages < MAX_TITLE_PAGES) {
+                        val res = api.chatsList(kind = kind, activeOnly = false, limit = TITLE_PAGE, offset = offset)
+                        res.items.forEach { titles[it.id] = it.title }
+                        offset += res.items.size
+                        pages++
+                        if (res.items.isEmpty() || offset >= res.total) break
+                    }
+                }
             }
+            _uiState.update { it.copy(titlesById = titles) }
         }
+    }
+
+    companion object {
+        private const val TITLE_PAGE = 200
+        private const val MAX_TITLE_PAGES = 25
     }
 }

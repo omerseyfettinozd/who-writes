@@ -1,9 +1,11 @@
 package io.whowrites.core
 
+import io.whowrites.model.ChatsResult
 import io.whowrites.model.Contact
 import io.whowrites.model.ContactStats
 import io.whowrites.model.DeleteResult
 import io.whowrites.model.ExportResult
+import io.whowrites.model.GroupPulse
 import io.whowrites.model.ListResult
 import io.whowrites.model.OkResult
 import io.whowrites.model.Overview
@@ -119,6 +121,30 @@ class CoreApi(
             params = params.takeIf { it.isNotEmpty() },
             deserializer = ListResult.serializer(Contact.serializer()),
         )
+    }
+
+    /** `chats.list` (ARCHITECTURE §9.4): rehber kartları, son etkinliğe göre sıralı. */
+    suspend fun chatsList(
+        kind: String,
+        activeOnly: Boolean = true,
+        query: String? = null,
+        limit: Int? = null,
+        offset: Int? = null,
+    ): ChatsResult {
+        val params = buildJsonObject {
+            put("kind", kind)
+            put("activeOnly", activeOnly)
+            if (!query.isNullOrBlank()) put("query", query)
+            if (limit != null) put("limit", limit)
+            if (offset != null) put("offset", offset)
+        }
+        return client.call("chats.list", params, ChatsResult.serializer())
+    }
+
+    /** `groups.pulse` (ARCHITECTURE §9.4): Grup Nabzı. */
+    suspend fun groupsPulse(groupId: String): GroupPulse {
+        val params = buildJsonObject { put("groupId", groupId) }
+        return client.call("groups.pulse", params, GroupPulse.serializer())
     }
 
     suspend fun groupsParticipants(groupId: String): ListResult<Contact> {

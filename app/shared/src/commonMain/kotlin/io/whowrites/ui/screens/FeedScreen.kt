@@ -45,7 +45,6 @@ import io.whowrites.model.ConnState
 import io.whowrites.model.Session
 import io.whowrites.model.Status
 import io.whowrites.shared.resources.Res
-import io.whowrites.shared.resources.action_continue
 import io.whowrites.shared.resources.empty_feed_subtitle
 import io.whowrites.shared.resources.empty_feed_title
 import io.whowrites.shared.resources.feed_filter_all
@@ -55,8 +54,6 @@ import io.whowrites.shared.resources.feed_filter_groups
 import io.whowrites.shared.resources.feed_filter_live
 import io.whowrites.shared.resources.feed_filter_sent
 import io.whowrites.shared.resources.feed_live_strip_title
-import io.whowrites.shared.resources.feed_resume_message
-import io.whowrites.shared.resources.feed_resume_title
 import io.whowrites.shared.resources.feed_select_prompt_subtitle
 import io.whowrites.shared.resources.feed_select_prompt_title
 import io.whowrites.shared.resources.feed_summary
@@ -65,11 +62,11 @@ import io.whowrites.shared.resources.status_connecting
 import io.whowrites.shared.resources.status_disconnected
 import io.whowrites.shared.resources.status_listening
 import io.whowrites.shared.resources.status_paused_remaining
-import io.whowrites.ui.components.ConfirmActionDialog
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.EmptyStateView
 import io.whowrites.ui.components.FilterChipRow
 import io.whowrites.ui.components.LiveSessionChip
+import io.whowrites.ui.components.PauseSheetContent
 import io.whowrites.ui.components.QuickRuleDialog
 import io.whowrites.ui.components.SectionHeader
 import io.whowrites.ui.components.SessionCard
@@ -114,10 +111,12 @@ fun FeedScreen(
     onDeleteSession: (String) -> Unit,
     onSetQuickRule: (Session, String) -> Unit,
     onOpenContact: (String) -> Unit,
+    onPauseFor: (Long) -> Unit,
+    onPauseUntilTomorrow: () -> Unit,
     onResumeNotifications: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showResumeDialog by remember { mutableStateOf(false) }
+    var showPauseSheet by remember { mutableStateOf(false) }
     var ruleTargetSession by remember { mutableStateOf<Session?>(null) }
 
     val selectedSession = uiState.selectedSession
@@ -140,7 +139,7 @@ fun FeedScreen(
                 onRetry = onRetry,
                 onDeleteSession = onDeleteSession,
                 onRequestSetRule = { ruleTargetSession = it },
-                onPausedPillClick = { showResumeDialog = true },
+                onStatusPillClick = { showPauseSheet = true },
                 modifier = Modifier
                     .width(Dimens.DualPaneListWidth)
                     .fillMaxHeight(),
@@ -189,7 +188,7 @@ fun FeedScreen(
             onRetry = onRetry,
             onDeleteSession = onDeleteSession,
             onRequestSetRule = { ruleTargetSession = it },
-            onPausedPillClick = { showResumeDialog = true },
+            onStatusPillClick = { showPauseSheet = true },
             modifier = modifier.fillMaxSize(),
         )
 
@@ -219,15 +218,31 @@ fun FeedScreen(
         }
     }
 
-    if (showResumeDialog) {
-        ConfirmActionDialog(
-            title = stringResource(Res.string.feed_resume_title),
-            message = stringResource(Res.string.feed_resume_message),
-            confirmText = stringResource(Res.string.action_continue),
-            confirmColor = AccentGreen,
-            onConfirm = onResumeNotifications,
-            onDismiss = { showResumeDialog = false },
-        )
+    if (showPauseSheet) {
+        val pauseSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showPauseSheet = false },
+            sheetState = pauseSheetState,
+            containerColor = BgSurface,
+        ) {
+            PauseSheetContent(
+                isPaused = isPaused,
+                remainingPauseMs = remainingPauseMs,
+                isEnglish = isEnglish,
+                onPauseFor = {
+                    onPauseFor(it)
+                    showPauseSheet = false
+                },
+                onPauseUntilTomorrow = {
+                    onPauseUntilTomorrow()
+                    showPauseSheet = false
+                },
+                onResume = {
+                    onResumeNotifications()
+                    showPauseSheet = false
+                },
+            )
+        }
     }
 
     ruleTargetSession?.let { target ->
@@ -257,7 +272,7 @@ private fun FeedListPane(
     onRetry: () -> Unit,
     onDeleteSession: (String) -> Unit,
     onRequestSetRule: (Session) -> Unit,
-    onPausedPillClick: () -> Unit,
+    onStatusPillClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -330,7 +345,7 @@ private fun FeedListPane(
                 isPaused = isPaused,
                 remainingPauseMs = remainingPauseMs,
                 isEnglish = isEnglish,
-                onPausedClick = onPausedPillClick,
+                onPausedClick = onStatusPillClick,
             )
         }
 
@@ -344,8 +359,12 @@ private fun FeedListPane(
 
         Spacer(modifier = Modifier.height(Dimens.Space10))
 
+        // "Canlı" only makes sense while someone is typing (keep it if it is the active filter).
+        val visibleFilters = FeedFilter.entries.filter {
+            it != FeedFilter.LIVE || uiState.liveSessions.isNotEmpty() || uiState.filter == FeedFilter.LIVE
+        }
         FilterChipRow(
-            items = FeedFilter.entries,
+            items = visibleFilters,
             selected = uiState.filter,
             labelOf = { filterLabels[it] ?: it.name },
             onSelect = onFilterChange,
@@ -493,6 +512,7 @@ private fun ConnectionHeaderPill(
             StatusPill(
                 text = stringResource(Res.string.status_listening),
                 color = AccentGreen,
+                onClick = onPausedClick,
             )
         }
         else -> {

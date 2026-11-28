@@ -16,10 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -59,18 +58,18 @@ import io.whowrites.core.ClientConnection
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreClient
 import io.whowrites.core.CoreEvent
+import io.whowrites.model.ChatSummary
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.app_name
 import io.whowrites.shared.resources.logo
-import io.whowrites.shared.resources.nav_contacts
+import io.whowrites.shared.resources.nav_chats
 import io.whowrites.shared.resources.nav_feed
-import io.whowrites.shared.resources.nav_rules
 import io.whowrites.shared.resources.nav_settings
+import io.whowrites.ui.screens.ChatsScreen
 import io.whowrites.ui.screens.ContactDetailContent
-import io.whowrites.ui.screens.ContactsScreen
 import io.whowrites.ui.screens.FeedScreen
+import io.whowrites.ui.screens.GroupPulseContent
 import io.whowrites.ui.screens.OnboardingScreen
-import io.whowrites.ui.screens.RulesScreen
 import io.whowrites.ui.screens.SettingsScreen
 import io.whowrites.ui.theme.AccentBlue
 import io.whowrites.ui.theme.AccentCyan
@@ -84,9 +83,10 @@ import io.whowrites.util.decodeRouteParam
 import io.whowrites.util.encodeRouteParam
 import io.whowrites.util.parseDeepLinkContactId
 import io.whowrites.viewmodel.AppViewModel
+import io.whowrites.viewmodel.ChatsViewModel
 import io.whowrites.viewmodel.ContactDetailViewModel
-import io.whowrites.viewmodel.ContactsViewModel
 import io.whowrites.viewmodel.FeedViewModel
+import io.whowrites.viewmodel.GroupPulseViewModel
 import io.whowrites.viewmodel.OnboardingViewModel
 import io.whowrites.viewmodel.RulesViewModel
 import io.whowrites.viewmodel.SettingsViewModel
@@ -102,14 +102,16 @@ import org.jetbrains.compose.resources.stringResource
 
 object Routes {
     const val FEED = "feed"
-    const val CONTACTS = "contacts"
+    const val CHATS = "chats"
+    /** Person or group detail (compact layout); the id decides which screen is shown. */
     const val CONTACT_DETAIL = "contact/{id}"
-    const val RULES = "rules"
     const val SETTINGS = "settings"
     const val ONBOARDING = "onboarding"
 
     fun contactDetail(contactId: String): String = "contact/${encodeRouteParam(contactId)}"
 }
+
+private fun isGroupId(id: String): Boolean = id.endsWith("@g.us")
 
 private data class TopTab(
     val route: String,
@@ -119,8 +121,7 @@ private data class TopTab(
 
 private val TopTabs = listOf(
     TopTab(Routes.FEED, Res.string.nav_feed, Icons.Rounded.Notifications),
-    TopTab(Routes.CONTACTS, Res.string.nav_contacts, Icons.Rounded.People),
-    TopTab(Routes.RULES, Res.string.nav_rules, Icons.Rounded.Tune),
+    TopTab(Routes.CHATS, Res.string.nav_chats, Icons.Rounded.Forum),
     TopTab(Routes.SETTINGS, Res.string.nav_settings, Icons.Rounded.Settings),
 )
 
@@ -159,11 +160,14 @@ fun App(
     val feedViewModel: FeedViewModel = viewModel(key = "feed_$vmKey") {
         FeedViewModel(api = api)
     }
-    val contactsViewModel: ContactsViewModel = viewModel(key = "contacts_$vmKey") {
-        ContactsViewModel(api = api)
+    val chatsViewModel: ChatsViewModel = viewModel(key = "chats_$vmKey") {
+        ChatsViewModel(api = api)
     }
     val contactDetailViewModel: ContactDetailViewModel = viewModel(key = "contact_detail_$vmKey") {
         ContactDetailViewModel(api = api)
+    }
+    val groupPulseViewModel: GroupPulseViewModel = viewModel(key = "group_pulse_$vmKey") {
+        GroupPulseViewModel(api = api)
     }
     val rulesViewModel: RulesViewModel = viewModel(key = "rules_$vmKey") {
         RulesViewModel(
@@ -183,8 +187,9 @@ fun App(
 
     val appState by appViewModel.uiState.collectAsState()
     val feedState by feedViewModel.uiState.collectAsState()
-    val contactsState by contactsViewModel.uiState.collectAsState()
+    val chatsState by chatsViewModel.uiState.collectAsState()
     val contactDetailState by contactDetailViewModel.uiState.collectAsState()
+    val groupPulseState by groupPulseViewModel.uiState.collectAsState()
     val rulesState by rulesViewModel.uiState.collectAsState()
     val settingsState by settingsViewModel.uiState.collectAsState()
     val onboardingState by onboardingViewModel.uiState.collectAsState()
@@ -196,7 +201,7 @@ fun App(
     val currentRoute = navBackStackEntry?.destination?.route
 
     val feedSearchFocus = remember { FocusRequester() }
-    val contactsSearchFocus = remember { FocusRequester() }
+    val chatsSearchFocus = remember { FocusRequester() }
 
     val resolvedInitialRoute = remember(initialRoute) {
         when {
@@ -204,7 +209,8 @@ fun App(
             parseDeepLinkContactId(initialRoute) != null -> {
                 Routes.contactDetail(parseDeepLinkContactId(initialRoute)!!)
             }
-            else -> initialRoute
+            initialRoute == Routes.CHATS || initialRoute == Routes.SETTINGS || initialRoute == Routes.FEED -> initialRoute
+            else -> Routes.FEED
         }
     }
 
@@ -216,6 +222,14 @@ fun App(
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    fun loadChat(id: String, summary: ChatSummary? = null) {
+        if (isGroupId(id)) {
+            groupPulseViewModel.load(id)
+        } else {
+            contactDetailViewModel.load(id, summary)
         }
     }
 
@@ -242,7 +256,7 @@ fun App(
         if (pendingDeepLink.isNullOrBlank() || appState.inOnboarding) return@LaunchedEffect
         val contactId = parseDeepLinkContactId(pendingDeepLink)
         if (contactId != null) {
-            contactDetailViewModel.load(contactId)
+            loadChat(contactId)
             navController.navigate(Routes.contactDetail(contactId)) {
                 launchSingleTop = true
             }
@@ -264,21 +278,17 @@ fun App(
                             true
                         }
                         event.isCtrlPressed && event.key == Key.Two -> {
-                            navigateTopTab(Routes.CONTACTS)
+                            navigateTopTab(Routes.CHATS)
                             true
                         }
                         event.isCtrlPressed && event.key == Key.Three -> {
-                            navigateTopTab(Routes.RULES)
-                            true
-                        }
-                        event.isCtrlPressed && event.key == Key.Four -> {
                             navigateTopTab(Routes.SETTINGS)
                             true
                         }
                         event.isCtrlPressed && event.key == Key.F -> {
                             when (currentRoute) {
                                 Routes.FEED -> runCatching { feedSearchFocus.requestFocus() }
-                                Routes.CONTACTS -> runCatching { contactsSearchFocus.requestFocus() }
+                                Routes.CHATS -> runCatching { chatsSearchFocus.requestFocus() }
                             }
                             true
                         }
@@ -292,8 +302,8 @@ fun App(
                                     feedViewModel.selectSession(null)
                                     true
                                 }
-                                currentRoute == Routes.CONTACTS && contactsState.selectedContactId != null -> {
-                                    contactsViewModel.selectContact(null)
+                                currentRoute == Routes.CHATS && chatsState.selectedChatId != null -> {
+                                    chatsViewModel.selectChat(null)
                                     true
                                 }
                                 else -> false
@@ -313,6 +323,82 @@ fun App(
                     Dimens.ScreenPaddingDesktop
                 }
                 val showNavigation = !appState.inOnboarding && currentRoute != Routes.ONBOARDING
+
+                // Opens a person/group detail: beside the list on wide screens, as a route otherwise.
+                val openChat: (String, ChatSummary?) -> Unit = { id, summary ->
+                    chatsViewModel.selectChat(id)
+                    loadChat(id, summary)
+                    if (isDualPane) {
+                        navigateTopTab(Routes.CHATS)
+                    } else {
+                        navController.navigate(Routes.contactDetail(id))
+                    }
+                }
+
+                val afterRuleChange: () -> Unit = {
+                    chatsViewModel.refresh()
+                    rulesViewModel.refresh()
+                }
+
+                // Person detail or Grup Nabzı, chosen by id.
+                val chatDetail: @Composable (String, Boolean) -> Unit = { chatId, showBack ->
+                    if (isGroupId(chatId)) {
+                        GroupPulseContent(
+                            uiState = groupPulseState,
+                            defaultGroupMode = appState.settings.defaultGroupMode,
+                            screenPadding = screenPadding,
+                            showBackButton = showBack,
+                            isEnglish = isEnglish,
+                            onBack = { navController.popBackStack() },
+                            onSetGroupMode = {
+                                groupPulseViewModel.setGroupMode(it)
+                                afterRuleChange()
+                            },
+                            onClearGroupRule = {
+                                groupPulseViewModel.clearGroupRule()
+                                afterRuleChange()
+                            },
+                            onSetParticipantMode = { memberId, mode ->
+                                groupPulseViewModel.setParticipantMode(memberId, mode)
+                                rulesViewModel.refresh()
+                            },
+                            onClearParticipantRule = { memberId ->
+                                groupPulseViewModel.clearParticipantRule(memberId)
+                                rulesViewModel.refresh()
+                            },
+                            onOpenContact = { memberId -> openChat(memberId, null) },
+                            onLoadMoreSessions = groupPulseViewModel::loadMoreSessions,
+                            onDeleteSession = groupPulseViewModel::deleteSession,
+                            onRetry = groupPulseViewModel::reload,
+                            onOpenWhatsApp = platform::openWhatsApp,
+                        )
+                    } else {
+                        ContactDetailContent(
+                            uiState = contactDetailState,
+                            screenPadding = screenPadding,
+                            showBackButton = showBack,
+                            isEnglish = isEnglish,
+                            onBack = { navController.popBackStack() },
+                            onSetMode = {
+                                contactDetailViewModel.setMode(it)
+                                afterRuleChange()
+                            },
+                            onClearRule = {
+                                contactDetailViewModel.clearRule()
+                                afterRuleChange()
+                            },
+                            onSetVip = {
+                                contactDetailViewModel.setVip(it)
+                                afterRuleChange()
+                            },
+                            onLoadMoreSessions = contactDetailViewModel::loadMoreSessions,
+                            onDeleteSession = contactDetailViewModel::deleteSession,
+                            onRetry = contactDetailViewModel::reload,
+                            onCopyNumber = platform::copyToClipboard,
+                            onOpenWhatsAppChat = { digits -> platform.openUrl("https://wa.me/$digits") },
+                        )
+                    }
+                }
 
                 val navHostContent: @Composable (Modifier) -> Unit = { hostModifier ->
                     NavHost(
@@ -345,67 +431,40 @@ fun App(
                                 },
                                 onDeleteSession = feedViewModel::deleteSession,
                                 onSetQuickRule = feedViewModel::setQuickRuleForSession,
-                                onOpenContact = { contactId ->
-                                    if (isDualPane) {
-                                        contactsViewModel.selectContact(contactId)
-                                        contactDetailViewModel.load(contactId)
-                                        navigateTopTab(Routes.CONTACTS)
-                                    } else {
-                                        contactDetailViewModel.load(contactId)
-                                        navController.navigate(Routes.contactDetail(contactId))
-                                    }
-                                },
+                                onOpenContact = { contactId -> openChat(contactId, null) },
+                                onPauseFor = appViewModel::pauseFor,
+                                onPauseUntilTomorrow = appViewModel::pauseUntilTomorrow,
                                 onResumeNotifications = appViewModel::resumeNotifications,
                             )
                         }
 
-                        composable(Routes.CONTACTS) {
-                            ContactsScreen(
-                                uiState = contactsState,
-                                detailUiState = contactDetailState,
-                                nowMs = feedState.nowMs,
+                        composable(Routes.CHATS) {
+                            ChatsScreen(
+                                uiState = if (isDualPane) chatsState else chatsState.copy(selectedChatId = null),
                                 isDualPane = isDualPane,
                                 screenPadding = screenPadding,
-                                searchFocusRequester = contactsSearchFocus,
+                                searchFocusRequester = chatsSearchFocus,
                                 isEnglish = isEnglish,
-                                onSegmentChange = contactsViewModel::setSegment,
-                                onSortChange = contactsViewModel::setSort,
-                                onQueryChange = contactsViewModel::setQuery,
-                                onSelectContact = { contactId ->
-                                    contactsViewModel.selectContact(contactId)
-                                    contactDetailViewModel.load(contactId)
-                                    if (!isDualPane) {
-                                        navController.navigate(Routes.contactDetail(contactId))
-                                    }
-                                },
-                                onRetry = contactsViewModel::refresh,
-                                onDetailSetMode = { mode ->
-                                    contactDetailViewModel.setMode(mode)
-                                    contactsViewModel.refresh()
+                                onSegmentChange = chatsViewModel::setSegment,
+                                onActiveOnlyChange = chatsViewModel::setActiveOnly,
+                                onQueryChange = chatsViewModel::setQuery,
+                                onSelectChat = { chat -> openChat(chat.id, chat) },
+                                onLoadMore = chatsViewModel::loadMore,
+                                onRetry = chatsViewModel::refresh,
+                                onSetMode = { chat, mode ->
+                                    chatsViewModel.setMode(chat, mode)
                                     rulesViewModel.refresh()
                                 },
-                                onDetailClearRule = {
-                                    contactDetailViewModel.clearRule()
-                                    contactsViewModel.refresh()
+                                onClearMode = { chat ->
+                                    chatsViewModel.clearMode(chat)
                                     rulesViewModel.refresh()
                                 },
-                                onDetailSetVip = { vip ->
-                                    contactDetailViewModel.setVip(vip)
-                                    contactsViewModel.refresh()
+                                onToggleVip = { chat ->
+                                    chatsViewModel.toggleVip(chat)
                                     rulesViewModel.refresh()
                                 },
-                                onDetailSetParticipantRule = { pid, mode ->
-                                    contactDetailViewModel.setParticipantRule(pid, mode)
-                                    rulesViewModel.refresh()
-                                },
-                                onDetailDeleteParticipantRule = { ruleId ->
-                                    contactDetailViewModel.deleteParticipantRule(ruleId)
-                                    rulesViewModel.refresh()
-                                },
-                                onDetailLoadMoreSessions = contactDetailViewModel::loadMoreSessions,
-                                onDetailDeleteSession = contactDetailViewModel::deleteSession,
-                                onDetailRetry = {
-                                    contactsState.selectedContactId?.let(contactDetailViewModel::load)
+                                detailContent = {
+                                    chatsState.selectedChatId?.let { id -> chatDetail(id, false) }
                                 },
                             )
                         }
@@ -415,76 +474,38 @@ fun App(
                             arguments = listOf(navArgument("id") { type = NavType.StringType }),
                         ) { backStackEntry ->
                             val rawId = backStackEntry.savedStateHandle.get<String>("id").orEmpty()
-                            val contactId = remember(rawId) { decodeRouteParam(rawId) }
-                            LaunchedEffect(contactId) {
-                                if (contactId.isNotBlank() && contactDetailState.contactId != contactId) {
-                                    contactDetailViewModel.load(contactId)
+                            val chatId = remember(rawId) { decodeRouteParam(rawId) }
+                            LaunchedEffect(chatId) {
+                                if (chatId.isBlank()) return@LaunchedEffect
+                                val loaded = if (isGroupId(chatId)) {
+                                    groupPulseState.groupId == chatId
+                                } else {
+                                    contactDetailState.contactId == chatId
                                 }
+                                if (!loaded) loadChat(chatId)
                             }
-                            ContactDetailContent(
-                                uiState = contactDetailState,
-                                screenPadding = screenPadding,
-                                showBackButton = true,
-                                isEnglish = isEnglish,
-                                onBack = { navController.popBackStack() },
-                                onSetMode = { mode ->
-                                    contactDetailViewModel.setMode(mode)
-                                    contactsViewModel.refresh()
-                                    rulesViewModel.refresh()
-                                },
-                                onClearRule = {
-                                    contactDetailViewModel.clearRule()
-                                    contactsViewModel.refresh()
-                                    rulesViewModel.refresh()
-                                },
-                                onSetVip = { vip ->
-                                    contactDetailViewModel.setVip(vip)
-                                    contactsViewModel.refresh()
-                                    rulesViewModel.refresh()
-                                },
-                                onSetParticipantRule = { pid, mode ->
-                                    contactDetailViewModel.setParticipantRule(pid, mode)
-                                    rulesViewModel.refresh()
-                                },
-                                onDeleteParticipantRule = { ruleId ->
-                                    contactDetailViewModel.deleteParticipantRule(ruleId)
-                                    rulesViewModel.refresh()
-                                },
-                                onLoadMoreSessions = contactDetailViewModel::loadMoreSessions,
-                                onDeleteSession = contactDetailViewModel::deleteSession,
-                                onRetry = { contactDetailViewModel.load(contactId) },
-                            )
+                            chatDetail(chatId, true)
                         }
 
-                        composable(Routes.RULES) {
-                            RulesScreen(
-                                uiState = rulesState,
+                        composable(Routes.SETTINGS) {
+                            SettingsScreen(
+                                uiState = settingsState,
+                                rulesState = rulesState,
+                                platform = platform,
                                 screenPadding = screenPadding,
-                                isEnglish = isEnglish,
                                 onSetDefaultDmMode = rulesViewModel::setDefaultDmMode,
                                 onSetDefaultGroupMode = rulesViewModel::setDefaultGroupMode,
                                 onSetContactRulesApplyInGroups = rulesViewModel::setContactRulesApplyInGroups,
                                 onUpdateQuietHours = rulesViewModel::updateQuietHours,
-                                onPauseFor = rulesViewModel::pauseFor,
-                                onPauseUntilTomorrow = rulesViewModel::pauseUntilTomorrow,
-                                onResumePause = rulesViewModel::resumePause,
                                 onSetRateLimit = rulesViewModel::setRateLimit,
                                 onSetNotifyAudio = rulesViewModel::setNotifyAudio,
                                 onUpdateTiming = rulesViewModel::updateTiming,
                                 onResetTimingDefaults = rulesViewModel::resetTimingDefaults,
                                 onDeleteRule = { id ->
                                     rulesViewModel.deleteRule(id)
-                                    contactsViewModel.refresh()
+                                    chatsViewModel.refresh()
                                 },
-                                onRetry = rulesViewModel::refresh,
-                            )
-                        }
-
-                        composable(Routes.SETTINGS) {
-                            SettingsScreen(
-                                uiState = settingsState,
-                                platform = platform,
-                                screenPadding = screenPadding,
+                                onRetryRules = rulesViewModel::refresh,
                                 onLogout = settingsViewModel::logout,
                                 onSetSound = settingsViewModel::setSound,
                                 onSetAutostart = settingsViewModel::setAutostart,
@@ -494,6 +515,7 @@ fun App(
                                 onDeleteAllHistory = {
                                     settingsViewModel.deleteAllHistory()
                                     feedViewModel.refresh()
+                                    chatsViewModel.refresh()
                                 },
                                 onClearFeedback = settingsViewModel::clearFeedback,
                                 onRetry = settingsViewModel::refresh,
@@ -566,7 +588,7 @@ private fun CompactBottomBar(
     currentRoute: String?,
     onSelectTab: (String) -> Unit,
 ) {
-    val activeTopRoute = if (currentRoute == Routes.CONTACT_DETAIL) Routes.CONTACTS else currentRoute
+    val activeTopRoute = if (currentRoute == Routes.CONTACT_DETAIL) Routes.CHATS else currentRoute
     androidx.compose.foundation.layout.Column {
         HorizontalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
         NavigationBar(
@@ -605,7 +627,7 @@ private fun ExpandedNavigationRail(
     currentRoute: String?,
     onSelectTab: (String) -> Unit,
 ) {
-    val activeTopRoute = if (currentRoute == Routes.CONTACT_DETAIL) Routes.CONTACTS else currentRoute
+    val activeTopRoute = if (currentRoute == Routes.CONTACT_DETAIL) Routes.CHATS else currentRoute
     NavigationRail(
         modifier = Modifier
             .width(Dimens.NavRailWidth)
@@ -666,6 +688,7 @@ private class UnboundCoreClient : CoreClient {
 
 private class UnboundPlatformHooks : PlatformHooks {
     override fun openWhatsApp() = Unit
+    override fun openUrl(url: String) = Unit
     override fun copyToClipboard(text: String) = Unit
     override fun requestNotificationPermission() = Unit
     override fun isIgnoringBatteryOptimizations(): Boolean? = null

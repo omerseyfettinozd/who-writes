@@ -4,27 +4,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
-import io.whowrites.model.Contact
+import io.whowrites.model.ChatSummary
 import io.whowrites.model.ContactStats
 import io.whowrites.model.Rule
 import io.whowrites.model.RuleMode
 import io.whowrites.model.Session
+import io.whowrites.util.fallbackIdentity
 import io.whowrites.util.systemNowMs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class ContactDetailUiState(
     val contactId: String = "",
-    val contact: Contact? = null,
+    val chat: ChatSummary? = null,
     val stats: ContactStats? = null,
     val rule: Rule? = null,
-    val participantRules: List<Rule> = emptyList(),
-    val participants: List<Contact> = emptyList(),
+    /** Effective default mode (settings) shown when the contact has no rule of its own. */
+    val defaultMode: String = RuleMode.ALL,
     val sessions: List<Session> = emptyList(),
     val nextBefore: Long? = null,
     val nextBeforeId: String? = null,
@@ -34,10 +37,15 @@ data class ContactDetailUiState(
     val error: String? = null,
     val nowMs: Long = 0L,
 ) {
-    val isGroup: Boolean
-        get() = contact?.isGroup ?: contactId.endsWith("@g.us")
+    /** Mode highlighted in the selector: own rule, otherwise the default. */
+    val effectiveMode: String
+        get() = rule?.mode ?: defaultMode
+
+    val vip: Boolean
+        get() = rule?.vip == true
 }
 
+/** Person detail (DESIGN v2.1 §D). Groups use [GroupPulseViewModel]. */
 class ContactDetailViewModel(
     private val api: CoreApi,
     private val clock: () -> Long = ::systemNowMs,
@@ -45,11 +53,13 @@ class ContactDetailViewModel(
 ) : ViewModel() {
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
+    private val rules = RuleEditor(api)
 
     private val _uiState = MutableStateFlow(ContactDetailUiState(nowMs = clock()))
     val uiState: StateFlow<ContactDetailUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var tickerJob: Job? = null
 
     init {
         vmScope.launch {
@@ -61,56 +71,38 @@ class ContactDetailViewModel(
         }
     }
 
-    fun load(contactId: String) {
+    /**
+     * Loads [contactId]. Pass the [summary] from the Sohbetler list when available (it carries the
+     * core-built title/subtitle); otherwise the contact is resolved through `contacts.list`.
+     */
+    fun load(contactId: String, summary: ChatSummary? = null) {
         if (contactId.isBlank()) return
         loadJob?.cancel()
         loadJob = vmScope.launch {
             _uiState.update {
                 it.copy(
                     contactId = contactId,
+                    chat = summary ?: it.chat?.takeIf { c -> c.id == contactId },
                     isLoading = true,
                     error = null,
                     nowMs = clock(),
                 )
             }
             try {
-                val contactsRes = api.contactsList(kind = "all", limit = 2000)
-                val found = contactsRes.items.firstOrNull { it.id == contactId }
-                val isGroup = found?.isGroup ?: contactId.endsWith("@g.us")
-
+                val chat = summary ?: resolveChat(contactId)
                 val stats = api.statsContact(contactId)
-                val rules = api.rulesList().items
-                val directRule = rules.firstOrNull { r ->
-                    if (isGroup) {
-                        r.groupId == contactId && r.contactId.isEmpty()
-                    } else {
-                        r.groupId.isEmpty() && r.contactId == contactId
-                    }
-                }
-                val participantRules = if (isGroup) {
-                    rules.filter { it.groupId == contactId && it.contactId.isNotEmpty() }
-                } else {
-                    emptyList()
-                }
-                val participants = if (isGroup) {
-                    runCatching { api.groupsParticipants(contactId).items }.getOrDefault(emptyList())
-                } else {
-                    emptyList()
-                }
-                val sessionsRes = if (isGroup) {
-                    api.sessionsList(chatId = contactId, limit = PAGE_SIZE)
-                } else {
-                    api.sessionsList(senderId = contactId, limit = PAGE_SIZE)
-                }
+                val rule = rules.find(groupId = "", contactId = contactId)
+                val defaultMode = runCatching { api.settingsGet().defaultDmMode }
+                    .getOrDefault(RuleMode.ALL)
+                val sessionsRes = api.sessionsList(senderId = contactId, limit = PAGE_SIZE)
 
                 _uiState.update {
                     it.copy(
                         contactId = contactId,
-                        contact = found ?: Contact(id = contactId, isGroup = isGroup),
+                        chat = chat.copy(mode = rule?.mode, vip = rule?.vip == true),
                         stats = stats,
-                        rule = directRule,
-                        participantRules = participantRules,
-                        participants = participants,
+                        rule = rule,
+                        defaultMode = defaultMode,
                         sessions = sessionsRes.items.sortedByDescending { s -> s.startedAt },
                         nextBefore = sessionsRes.nextBefore,
                         nextBeforeId = sessionsRes.nextBeforeId,
@@ -119,15 +111,40 @@ class ContactDetailViewModel(
                         nowMs = clock(),
                     )
                 }
+                syncTicker()
             } catch (e: Exception) {
                 _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = e.message ?: "Failed to load contact details",
-                    )
+                    it.copy(isLoading = false, error = e.message ?: "Failed to load contact details")
                 }
             }
         }
+    }
+
+    fun reload() {
+        load(_uiState.value.contactId, _uiState.value.chat)
+    }
+
+    private suspend fun resolveChat(contactId: String): ChatSummary {
+        val found = runCatching {
+            api.contactsList(kind = "all", limit = 2000).items.firstOrNull { it.id == contactId }
+        }.getOrNull()
+        if (found == null) {
+            return ChatSummary(id = contactId, title = contactId.substringBefore('@'))
+        }
+        val identity = found.fallbackIdentity()
+        return ChatSummary(
+            id = found.id,
+            isGroup = found.isGroup,
+            title = identity.title,
+            subtitle = identity.subtitle,
+            savedName = found.name.ifBlank { null },
+            pushName = found.pushName,
+            phone = found.phone,
+            isSaved = identity.isSaved,
+            ghost = found.ghostCount,
+            mode = found.mode,
+            vip = found.vip,
+        )
     }
 
     fun loadMoreSessions() {
@@ -138,11 +155,12 @@ class ContactDetailViewModel(
         vmScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
             try {
-                val res = if (state.isGroup) {
-                    api.sessionsList(chatId = state.contactId, before = cursor, beforeId = state.nextBeforeId, limit = PAGE_SIZE)
-                } else {
-                    api.sessionsList(senderId = state.contactId, before = cursor, beforeId = state.nextBeforeId, limit = PAGE_SIZE)
-                }
+                val res = api.sessionsList(
+                    senderId = state.contactId,
+                    before = cursor,
+                    beforeId = state.nextBeforeId,
+                    limit = PAGE_SIZE,
+                )
                 _uiState.update { current ->
                     val existing = current.sessions.mapTo(HashSet()) { it.id }
                     val merged = (current.sessions + res.items.filter { it.id !in existing })
@@ -163,37 +181,13 @@ class ContactDetailViewModel(
     }
 
     fun setMode(mode: String) {
-        val state = _uiState.value
-        if (state.contactId.isBlank()) return
+        val contactId = _uiState.value.contactId
+        if (contactId.isBlank()) return
         vmScope.launch {
             _uiState.update { it.copy(isSavingRule = true, error = null) }
             try {
-                val existing = state.rule
-                val target = if (state.isGroup) {
-                    Rule(
-                        id = existing?.id,
-                        groupId = state.contactId,
-                        contactId = "",
-                        mode = mode,
-                        vip = existing?.vip ?: false,
-                    )
-                } else {
-                    Rule(
-                        id = existing?.id,
-                        groupId = "",
-                        contactId = state.contactId,
-                        mode = mode,
-                        vip = existing?.vip ?: false,
-                    )
-                }
-                val saved = api.rulesSet(target)
-                _uiState.update {
-                    it.copy(
-                        rule = saved,
-                        contact = it.contact?.copy(mode = saved.mode, vip = saved.vip),
-                        isSavingRule = false,
-                    )
-                }
+                val saved = rules.setMode(groupId = "", contactId = contactId, mode = mode)
+                applySavedRule(saved)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isSavingRule = false, error = e.message ?: "rules.set failed")
@@ -203,43 +197,13 @@ class ContactDetailViewModel(
     }
 
     fun setVip(vip: Boolean) {
-        val state = _uiState.value
-        if (state.contactId.isBlank()) return
+        val contactId = _uiState.value.contactId
+        if (contactId.isBlank()) return
         vmScope.launch {
             _uiState.update { it.copy(isSavingRule = true, error = null) }
             try {
-                val existing = state.rule
-                val fallbackMode = existing?.mode
-                    ?: runCatching {
-                        val s = api.settingsGet()
-                        if (state.isGroup) s.defaultGroupMode else s.defaultDmMode
-                    }.getOrDefault(if (state.isGroup) RuleMode.GHOST else RuleMode.ALL)
-
-                val target = if (state.isGroup) {
-                    Rule(
-                        id = existing?.id,
-                        groupId = state.contactId,
-                        contactId = "",
-                        mode = fallbackMode,
-                        vip = vip,
-                    )
-                } else {
-                    Rule(
-                        id = existing?.id,
-                        groupId = "",
-                        contactId = state.contactId,
-                        mode = fallbackMode,
-                        vip = vip,
-                    )
-                }
-                val saved = api.rulesSet(target)
-                _uiState.update {
-                    it.copy(
-                        rule = saved,
-                        contact = it.contact?.copy(mode = saved.mode, vip = saved.vip),
-                        isSavingRule = false,
-                    )
-                }
+                val saved = rules.setVip(groupId = "", contactId = contactId, vip = vip, isGroupChat = false)
+                applySavedRule(saved)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isSavingRule = false, error = e.message ?: "rules.set failed")
@@ -248,6 +212,7 @@ class ContactDetailViewModel(
         }
     }
 
+    /** "Varsayılana dön": removes the contact's own rule. */
     fun clearRule() {
         val ruleId = _uiState.value.rule?.id ?: return
         vmScope.launch {
@@ -257,7 +222,7 @@ class ContactDetailViewModel(
                 _uiState.update {
                     it.copy(
                         rule = null,
-                        contact = it.contact?.copy(mode = null, vip = false),
+                        chat = it.chat?.copy(mode = null, vip = false),
                         isSavingRule = false,
                     )
                 }
@@ -269,50 +234,13 @@ class ContactDetailViewModel(
         }
     }
 
-    fun setParticipantRule(participantId: String, mode: String) {
-        val groupId = _uiState.value.contactId
-        if (groupId.isBlank() || !_uiState.value.isGroup) return
-        vmScope.launch {
-            _uiState.update { it.copy(isSavingRule = true, error = null) }
-            try {
-                val existing = _uiState.value.participantRules.firstOrNull { it.contactId == participantId }
-                val saved = api.rulesSet(
-                    Rule(
-                        id = existing?.id,
-                        groupId = groupId,
-                        contactId = participantId,
-                        mode = mode,
-                        vip = existing?.vip ?: false,
-                    ),
-                )
-                _uiState.update { state ->
-                    val updated = state.participantRules.filterNot { it.contactId == participantId } + saved
-                    state.copy(participantRules = updated, isSavingRule = false)
-                }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(isSavingRule = false, error = e.message ?: "rules.set failed")
-                }
-            }
-        }
-    }
-
-    fun deleteParticipantRule(ruleId: String) {
-        vmScope.launch {
-            _uiState.update { it.copy(isSavingRule = true, error = null) }
-            try {
-                api.rulesDelete(ruleId)
-                _uiState.update { state ->
-                    state.copy(
-                        participantRules = state.participantRules.filterNot { it.id == ruleId },
-                        isSavingRule = false,
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(isSavingRule = false, error = e.message ?: "rules.delete failed")
-                }
-            }
+    private fun applySavedRule(saved: Rule) {
+        _uiState.update {
+            it.copy(
+                rule = saved,
+                chat = it.chat?.copy(mode = saved.mode, vip = saved.vip),
+                isSavingRule = false,
+            )
         }
     }
 
@@ -323,35 +251,48 @@ class ContactDetailViewModel(
                 _uiState.update { state ->
                     state.copy(sessions = state.sessions.filterNot { it.id == sessionId })
                 }
-                val id = _uiState.value.contactId
-                if (id.isNotBlank()) {
-                    runCatching { api.statsContact(id) }
-                        .onSuccess { stats -> _uiState.update { it.copy(stats = stats) } }
-                }
+                refreshStats()
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = e.message ?: "sessions.delete failed") }
             }
         }
     }
 
+    private fun refreshStats() {
+        val id = _uiState.value.contactId
+        if (id.isBlank()) return
+        vmScope.launch {
+            runCatching { api.statsContact(id) }
+                .onSuccess { stats -> _uiState.update { it.copy(stats = stats) } }
+        }
+    }
+
     private fun handleSessionUpsert(session: Session) {
         val state = _uiState.value
-        if (state.contactId.isBlank()) return
-        val relevant = if (state.isGroup) {
-            session.chatId == state.contactId
-        } else {
-            session.senderId == state.contactId
-        }
-        if (!relevant) return
+        if (state.contactId.isBlank() || session.senderId != state.contactId) return
 
         _uiState.update { current ->
             val updated = (current.sessions.filterNot { it.id == session.id } + session)
                 .sortedByDescending { it.startedAt }
             current.copy(sessions = updated, nowMs = clock())
         }
-        vmScope.launch {
-            runCatching { api.statsContact(state.contactId) }
-                .onSuccess { stats -> _uiState.update { it.copy(stats = stats) } }
+        syncTicker()
+        refreshStats()
+    }
+
+    private fun syncTicker() {
+        if (_uiState.value.sessions.none { it.isOpen }) {
+            tickerJob?.cancel()
+            tickerJob = null
+            return
+        }
+        if (tickerJob?.isActive == true) return
+        tickerJob = vmScope.launch {
+            while (isActive) {
+                delay(1_000L)
+                _uiState.update { it.copy(nowMs = clock()) }
+                if (_uiState.value.sessions.none { it.isOpen }) break
+            }
         }
     }
 

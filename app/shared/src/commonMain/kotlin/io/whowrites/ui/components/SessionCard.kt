@@ -49,7 +49,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.whowrites.model.Session
 import io.whowrites.model.SessionMedia
 import io.whowrites.model.SessionReason
@@ -71,7 +70,6 @@ import io.whowrites.shared.resources.feed_detail_started
 import io.whowrites.shared.resources.feed_detail_state
 import io.whowrites.shared.resources.feed_detail_title
 import io.whowrites.shared.resources.feed_recorded_duration
-import io.whowrites.shared.resources.feed_signals_count
 import io.whowrites.shared.resources.feed_typed_duration
 import io.whowrites.shared.resources.reason_disconnect
 import io.whowrites.shared.resources.reason_late_message
@@ -80,7 +78,6 @@ import io.whowrites.shared.resources.reason_paused
 import io.whowrites.shared.resources.reason_timeout
 import io.whowrites.ui.theme.AccentAmber
 import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentPurple
 import io.whowrites.ui.theme.AccentRed
 import io.whowrites.ui.theme.BgSurface
 import io.whowrites.ui.theme.BgSurfaceAlt
@@ -308,9 +305,6 @@ fun SessionCard(
                             color = TextMuted,
                             maxLines = 1,
                         )
-                        if (session.signals > 0) {
-                            SignalCountBadge(count = session.signals)
-                        }
                     }
                 }
             }
@@ -372,26 +366,128 @@ fun SessionCard(
 }
 
 /**
- * Purple tinted badge for signal counter ("3 sinyal") per DESIGN §1.4.
+ * Compact history card used on contact and group detail screens: status badge + duration on
+ * the left, clock time on the right. [showSender] adds the sender title on top (group history).
+ * Long-press / right-click opens a delete menu when [onDelete] is provided.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SignalCountBadge(
-    count: Int,
+fun SessionHistoryCard(
+    session: Session,
+    nowMs: Long,
+    showSender: Boolean,
+    onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    isEnglish: Boolean = false,
 ) {
-    Surface(
-        modifier = modifier,
-        color = AccentPurple.copy(alpha = 0.14f),
-        shape = Shapes.Badge,
-        border = BorderStroke(Dimens.BorderWidth, AccentPurple.copy(alpha = 0.45f)),
-    ) {
-        Text(
-            text = stringResource(Res.string.feed_signals_count, count),
-            color = AccentPurple,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = Dimens.Space6, vertical = 2.dp),
-        )
+    val isLive = session.isOpen
+    val liveAlpha = if (isLive) rememberLiveBorderAlpha() else 1f
+    var menuExpanded by remember { mutableStateOf(false) }
+    val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
+    val durationLabel = if (session.media == SessionMedia.AUDIO) {
+        stringResource(Res.string.feed_recorded_duration, durationText)
+    } else {
+        stringResource(Res.string.feed_typed_duration, durationText)
+    }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(Shapes.Card)
+                .pointerInput(onDelete != null) {
+                    if (onDelete == null) return@pointerInput
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                menuExpanded = true
+                            }
+                        }
+                    }
+                }
+                .then(
+                    if (onDelete != null) {
+                        Modifier.combinedClickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                            onClick = {},
+                            onLongClick = { menuExpanded = true },
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            color = BgSurface,
+            shape = Shapes.Card,
+            border = BorderStroke(
+                Dimens.BorderWidth,
+                if (isLive) AccentCyan.copy(alpha = liveAlpha) else StrokeSubtle,
+            ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.Space12, vertical = Dimens.Space10),
+                verticalArrangement = Arrangement.spacedBy(Dimens.Space6),
+            ) {
+                if (showSender) {
+                    Text(
+                        text = session.senderDisplayName(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                ) {
+                    SessionStateBadge(state = session.state, media = session.media, showLiveDots = false)
+                    Text(
+                        text = durationLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (isLive) {
+                        TypingDots(color = AccentCyan)
+                    } else {
+                        Text(
+                            text = formatClockTime(session.startedAt),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                }
+            }
+        }
+        if (onDelete != null) {
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                containerColor = BgSurface,
+            ) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(Res.string.action_delete), color = AccentRed) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = null,
+                            tint = AccentRed,
+                            modifier = Modifier.size(Dimens.IconInline),
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -460,6 +556,13 @@ fun SessionDetailContent(
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                 )
+                session.senderSubtitle?.takeIf { it.isNotBlank() }?.let { sub ->
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                    )
+                }
                 if (session.isGroup) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -226,7 +227,7 @@ fun <T> SegmentedSelector(
                         },
                     )
                     .clickable { onSelect(option) }
-                    .padding(horizontal = Dimens.Space8, vertical = Dimens.Space8),
+                    .padding(horizontal = Dimens.Space4, vertical = Dimens.Space8),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -236,9 +237,46 @@ fun <T> SegmentedSelector(
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
                 )
             }
         }
+    }
+}
+
+/**
+ * Compact time button ("00:00") that always stays on a single line; used for quiet-hours range.
+ */
+@Composable
+fun TimeChipButton(
+    time: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = Dimens.MinTouchTarget)
+            .clip(Shapes.Button)
+            .background(BgSurface)
+            .border(Dimens.BorderWidth, StrokeSubtle, Shapes.Button)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Dimens.Space12),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Schedule,
+            contentDescription = null,
+            tint = AccentCyan,
+            modifier = Modifier.size(Dimens.IconInline),
+        )
+        Text(
+            text = time,
+            color = TextPrimary,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(start = Dimens.Space8),
+        )
     }
 }

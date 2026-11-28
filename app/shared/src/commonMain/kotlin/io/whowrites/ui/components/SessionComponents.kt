@@ -19,8 +19,10 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -35,11 +37,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.whowrites.model.RuleMode
 import io.whowrites.model.SessionMedia
 import io.whowrites.model.SessionState
 import io.whowrites.shared.resources.Res
+import io.whowrites.shared.resources.mode_short_all
+import io.whowrites.shared.resources.mode_short_ghost
+import io.whowrites.shared.resources.mode_short_log
+import io.whowrites.shared.resources.mode_short_off
 import io.whowrites.shared.resources.mode_all
 import io.whowrites.shared.resources.mode_ghost
 import io.whowrites.shared.resources.mode_log
@@ -51,6 +58,7 @@ import io.whowrites.shared.resources.state_composing
 import io.whowrites.shared.resources.state_sent
 import io.whowrites.shared.resources.state_sent_audio
 import io.whowrites.shared.resources.state_unknown
+import io.whowrites.ui.theme.AccentAmber
 import io.whowrites.ui.theme.AccentCyan
 import io.whowrites.ui.theme.AccentGreen
 import io.whowrites.ui.theme.AccentPurple
@@ -62,6 +70,7 @@ import io.whowrites.ui.theme.Shapes
 import io.whowrites.ui.theme.StrokeSubtle
 import io.whowrites.ui.theme.TextMuted
 import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.util.avatarGlyphFor
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
@@ -69,45 +78,48 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Circular monogram avatar whose letter tint is deterministically derived from [name].
+ * Circular avatar. Letter is the first letter/digit of [name] (or the emoji itself), a
+ * `PersonOutline` icon when none exists (DESIGN v2.1 §B). Groups use an amber `Groups` badge.
  */
 @Composable
 fun Avatar(
     name: String,
     modifier: Modifier = Modifier,
     size: Dp = Dimens.AvatarSmall,
+    isGroup: Boolean = false,
 ) {
-    val initials = avatarInitials(name)
-    val tint = avatarColorFor(name)
-    val fontSize = if (size >= Dimens.AvatarLarge) 22.sp else 15.sp
+    val glyph = if (isGroup) null else avatarGlyphFor(name)
+    val tint = if (isGroup) AccentAmber else avatarColorFor(name)
+    val fontSize = if (size >= Dimens.AvatarLarge) 22.sp else if (size < 30.dp) 12.sp else 15.sp
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(BgSurfaceAlt),
+            .background(if (isGroup) AccentAmber.copy(alpha = 0.18f) else BgSurfaceAlt),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = initials,
-            color = tint,
-            fontSize = fontSize,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-internal fun avatarInitials(name: String): String {
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    return when {
-        parts.isEmpty() -> "?"
-        parts.size == 1 -> parts[0].take(1).uppercase()
-        else -> "${parts[0].first()}${parts[1].first()}".uppercase()
+        if (glyph != null) {
+            Text(
+                text = glyph,
+                color = tint,
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+            )
+        } else {
+            Icon(
+                imageVector = if (isGroup) Icons.Rounded.Groups else Icons.Rounded.PersonOutline,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(size * 0.52f),
+            )
+        }
     }
 }
 
 internal fun avatarColorFor(name: String): Color {
-    val index = abs(name.trim().lowercase().hashCode()) % AvatarPalette.size
+    val key = name.trim().trimStart('~', ' ').lowercase()
+    val index = abs(key.hashCode()) % AvatarPalette.size
     return AvatarPalette[index]
 }
 
@@ -255,6 +267,7 @@ fun SessionStateBadge(
 fun ModePill(
     mode: String,
     modifier: Modifier = Modifier,
+    short: Boolean = false,
 ) {
     val (bg, border, fg, labelRes) = when (mode) {
         RuleMode.ALL -> ModePillVisual(
@@ -290,8 +303,9 @@ fun ModePill(
         border = BorderStroke(Dimens.BorderWidth, border),
     ) {
         Text(
-            text = stringResource(labelRes),
+            text = stringResource(if (short) shortLabelRes(mode) else labelRes),
             color = fg,
+            maxLines = 1,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = Dimens.Space4),
@@ -305,3 +319,10 @@ private data class ModePillVisual(
     val fg: Color,
     val labelRes: StringResource,
 )
+
+private fun shortLabelRes(mode: String): StringResource = when (mode) {
+    RuleMode.ALL -> Res.string.mode_short_all
+    RuleMode.GHOST -> Res.string.mode_short_ghost
+    RuleMode.LOG -> Res.string.mode_short_log
+    else -> Res.string.mode_short_off
+}

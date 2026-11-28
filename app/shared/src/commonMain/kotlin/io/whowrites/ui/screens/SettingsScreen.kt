@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,19 +30,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.whowrites.PlatformHooks
 import io.whowrites.model.ConnState
 import io.whowrites.model.NotificationKind
+import io.whowrites.model.QuietHours
+import io.whowrites.model.Timing
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_close
 import io.whowrites.shared.resources.action_copy
@@ -111,6 +114,7 @@ import io.whowrites.ui.theme.Dimens
 import io.whowrites.ui.theme.TextMuted
 import io.whowrites.ui.theme.TextPrimary
 import io.whowrites.util.maskPhone
+import io.whowrites.viewmodel.RulesUiState
 import io.whowrites.viewmodel.SettingsUiState
 import org.jetbrains.compose.resources.stringResource
 
@@ -120,8 +124,19 @@ private const val GITHUB_URL = "https://github.com/omerseyfettinozd/who-writes"
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
+    rulesState: RulesUiState,
     platform: PlatformHooks,
     screenPadding: Dp,
+    onSetDefaultDmMode: (String) -> Unit,
+    onSetDefaultGroupMode: (String) -> Unit,
+    onSetContactRulesApplyInGroups: (Boolean) -> Unit,
+    onUpdateQuietHours: (QuietHours) -> Unit,
+    onSetRateLimit: (Int) -> Unit,
+    onSetNotifyAudio: (Boolean) -> Unit,
+    onUpdateTiming: (Timing) -> Unit,
+    onResetTimingDefaults: () -> Unit,
+    onDeleteRule: (String) -> Unit,
+    onRetryRules: () -> Unit,
     onLogout: () -> Unit,
     onSetSound: (Boolean) -> Unit,
     onSetAutostart: (Boolean) -> Unit,
@@ -133,13 +148,17 @@ fun SettingsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uriHandler = LocalUriHandler.current
+    // Always open scrolled to the top (a restored scroll position from the nav back stack is dropped).
+    val listState = remember { LazyListState() }
+    LaunchedEffect(Unit) { listState.scrollToItem(0) }
+
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
 
     val retentionOptions = listOf(30, 90, 180, 365, 0)
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(BgMain)
@@ -160,8 +179,33 @@ fun SettingsScreen(
                 CoreErrorCard(message = uiState.error, onRetry = onRetry)
             }
         }
+        if (rulesState.error != null) {
+            item(key = "rules_error") {
+                CoreErrorCard(message = rulesState.error, onRetry = onRetryRules)
+            }
+        }
 
-        // 1. Connection card
+        // 1. Notification rules (moved here from the removed "Kurallar" tab)
+        item(key = "notification_rules") {
+            NotificationRulesCard(
+                uiState = rulesState,
+                onSetDefaultDmMode = onSetDefaultDmMode,
+                onSetDefaultGroupMode = onSetDefaultGroupMode,
+                onSetContactRulesApplyInGroups = onSetContactRulesApplyInGroups,
+                onUpdateQuietHours = onUpdateQuietHours,
+                onSetRateLimit = onSetRateLimit,
+                onSetNotifyAudio = onSetNotifyAudio,
+                onUpdateTiming = onUpdateTiming,
+                onResetTimingDefaults = onResetTimingDefaults,
+            )
+        }
+
+        // 2. Custom rules
+        item(key = "custom_rules") {
+            CustomRulesCard(uiState = rulesState, onDeleteRule = onDeleteRule)
+        }
+
+        // 3. Connection card
         item(key = "connection") {
             val status = uiState.status
             val (pillText, pillColor) = when (status.conn) {
@@ -205,12 +249,12 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Privacy guide card
+        // 4. Privacy guide card
         item(key = "privacy") {
             PrivacyGuideCard(onOpenWhatsApp = platform::openWhatsApp)
         }
 
-        // 3. Notifications card
+        // 5. Notifications card
         item(key = "notifications") {
             SettingsCard(
                 title = stringResource(Res.string.settings_notifications_title),
@@ -256,7 +300,7 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Background card
+        // 5b. Background card
         item(key = "background") {
             SettingsCard(
                 title = stringResource(Res.string.settings_background_title),
@@ -324,7 +368,7 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Data card
+        // 6. Data card
         item(key = "data") {
             SettingsCard(
                 title = stringResource(Res.string.settings_data_title),
@@ -400,7 +444,7 @@ fun SettingsScreen(
             }
         }
 
-        // 6. About card
+        // 7. About card
         item(key = "about") {
             SettingsCard(title = stringResource(Res.string.settings_about_title)) {
                 Text(
@@ -426,7 +470,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(Dimens.Space12))
                 WwSecondaryButton(
                     text = stringResource(Res.string.settings_github),
-                    onClick = { uriHandler.openUri(GITHUB_URL) },
+                    onClick = { platform.openUrl(GITHUB_URL) },
                     icon = Icons.AutoMirrored.Rounded.OpenInNew,
                 )
             }

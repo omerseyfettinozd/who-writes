@@ -5,6 +5,10 @@ package io.whowrites
  */
 interface PlatformHooks {
     fun openWhatsApp()
+
+    /** Opens [url] (e.g. `https://wa.me/<phone>`) in the system browser / handler app. */
+    fun openUrl(url: String)
+
     fun copyToClipboard(text: String)
     fun requestNotificationPermission()
     fun isIgnoringBatteryOptimizations(): Boolean?

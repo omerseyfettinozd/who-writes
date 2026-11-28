@@ -73,6 +73,9 @@ data class Session(
     val isGroup: Boolean = false,
     val chatName: String = "",
     val senderName: String = "",
+    val senderTitle: String? = null,
+    val senderSubtitle: String? = null,
+    val chatTitle: String? = null,
     val media: String = SessionMedia.TEXT,
     val state: String,
     val reason: String = SessionReason.NONE,
@@ -99,6 +102,7 @@ data class Contact(
     val ghostCount: Int = 0,
     val mode: String? = null,
     val vip: Boolean = false,
+    val isSaved: Boolean = false,
     val updatedAt: Long? = null,
 )
 
@@ -213,4 +217,64 @@ data class DeleteResult(
 data class ExportResult(
     val path: String? = null,
     val content: String? = null,
+)
+
+/** Rehber satırı (ARCHITECTURE §9.4). `title`/`subtitle` çekirdekte DESIGN v2.1 §B kuralıyla üretilir. */
+@Serializable
+data class ChatSummary(
+    val id: String,
+    val isGroup: Boolean = false,
+    val title: String = "",
+    val subtitle: String = "",
+    val savedName: String? = null,
+    val pushName: String? = null,
+    val phone: String? = null,
+    val isSaved: Boolean = false,
+    val memberCount: Int? = null,
+    val lastActivityAt: Long? = null,
+    val lastState: String? = null,
+    val lastSenderTitle: String? = null,
+    val lastTypedMs: Long? = null,
+    val ghost: Int = 0,
+    val sent: Int = 0,
+    val audio: Int = 0,
+    val total: Int = 0,
+    val mode: String? = null,
+    val vip: Boolean = false,
+)
+
+@Serializable
+data class ChatsResult(
+    val items: List<ChatSummary> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class MemberStat(
+    val id: String,
+    val title: String = "",
+    val subtitle: String = "",
+    val isSaved: Boolean = false,
+    val ghost: Int = 0,
+    val sent: Int = 0,
+    val audio: Int = 0,
+    val total: Int = 0,
+    val lastActivityAt: Long? = null,
+    val mode: String? = null,
+)
+
+@Serializable
+data class BusiestSlot(
+    val day: Int = 0,
+    val hour: Int = 0,
+)
+
+@Serializable
+data class GroupPulse(
+    val group: ChatSummary,
+    val live: List<Session> = emptyList(),
+    val leaders: List<MemberStat> = emptyList(),
+    val members: List<MemberStat> = emptyList(),
+    val heatmap: List<List<Int>> = emptyList(),
+    val busiest: BusiestSlot? = null,
 )

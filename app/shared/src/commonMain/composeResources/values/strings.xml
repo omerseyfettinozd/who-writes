@@ -26,8 +26,6 @@
     <string name="mode_off">Kapalı</string>
 
     <string name="nav_feed">Akış</string>
-    <string name="nav_contacts">Kişiler</string>
-    <string name="nav_rules">Kurallar</string>
     <string name="nav_settings">Ayarlar</string>
 
     <string name="status_listening">Dinliyor</string>
@@ -165,7 +163,7 @@
     <string name="rules_timing_seconds">%1$d sn</string>
     <string name="rules_timing_seconds_dec">%1$s sn</string>
 
-    <string name="rules_list_title">Kural listesi</string>
+    <string name="rules_list_title">Özel kurallar</string>
     <string name="rules_list_desc">Kişi, grup ve grup içi katılımcılar için özel kurallar.</string>
     <string name="rules_list_empty">Özel kural yok</string>
     <string name="rules_delete_cd">Kuralı sil</string>
@@ -256,4 +254,75 @@
     <!-- Date / Time -->
     <string name="date_today">Bugün</string>
     <string name="date_yesterday">Dün</string>
+
+    <!-- v2.1 -->
+    <string name="nav_chats">Sohbetler</string>
+    <string name="mode_short_all">Hepsi</string>
+    <string name="mode_short_ghost">Silme</string>
+    <string name="mode_short_log">Sessiz</string>
+    <string name="mode_short_off">Kapalı</string>
+    <string name="mode_desc_all">Yazıyor + yazıp sildi bildirimi</string>
+    <string name="mode_desc_ghost">Sadece yazıp sildi bildirimi</string>
+    <string name="mode_desc_log">Bildirim yok, kaydedilir</string>
+    <string name="mode_desc_off">Hiç kaydedilmez</string>
+    <string name="mode_default_in_use">Varsayılan kullanılıyor</string>
+    <string name="mode_group_setting_in_use">Grup ayarı kullanılıyor</string>
+    <string name="mode_reset_default">Varsayılana dön</string>
+    <string name="chats_title">Sohbetler</string>
+    <string name="chats_summary">%1$d kişi · %2$d grup yazdı</string>
+    <string name="chats_segment_people">Kişiler</string>
+    <string name="chats_segment_groups">Gruplar</string>
+    <string name="chats_active_only">Yalnız yazanlar</string>
+    <string name="chats_empty_title">Sohbet bulunamadı</string>
+    <string name="chats_empty_active_subtitle">Henüz yazan yok. Tüm rehberi görmek için 'Yalnız yazanlar' anahtarını kapat.</string>
+    <string name="chats_empty_all_subtitle">Aramana uyan sohbet yok.</string>
+    <string name="chats_select_prompt_title">Bir sohbet seç</string>
+    <string name="chats_select_prompt_subtitle">Ayrıntılar ve bildirim modu için soldan bir kişi ya da grup seç.</string>
+    <string name="chat_last_state">Son: %1$s</string>
+    <string name="chat_last_state_duration">Son: %1$s · %2$s</string>
+    <string name="chat_last_group">Son: %1$s %2$s</string>
+    <string name="chat_verb_abandoned">yazıp sildi</string>
+    <string name="chat_verb_sent">gönderdi</string>
+    <string name="chat_verb_composing">yazıyor</string>
+    <string name="chat_verb_other">yazdı</string>
+    <string name="chat_counter_ghost">%1$d yazıp sildi</string>
+    <string name="chat_counter_sent">%1$d gönderdi</string>
+    <string name="chat_counter_audio">%1$d sesli</string>
+    <string name="chat_menu_vip_on">VIP yap</string>
+    <string name="chat_menu_vip_off">VIP'den çıkar</string>
+    <string name="detail_copy_number">Numarayı kopyala</string>
+    <string name="detail_copied">Kopyalandı</string>
+    <string name="detail_open_whatsapp">WhatsApp'ta aç</string>
+    <string name="detail_unsaved_cd">Rehberde kayıtlı değil</string>
+    <string name="detail_no_activity_title">Henüz yazmadı</string>
+    <string name="detail_no_activity_subtitle">Yazmaya başladığında istatistikler burada görünür.</string>
+    <string name="detail_vip_title">VIP — sessiz saatlerde de bildir</string>
+    <string name="detail_history_title">Geçmiş</string>
+    <string name="group_subtitle">%1$d üye · %2$d kişi yazdı</string>
+    <string name="group_typing_now">Şimdi yazıyor</string>
+    <string name="group_mode_title">Grup bildirim modu</string>
+    <string name="group_member_rules">Üye kuralları: %1$d</string>
+    <string name="group_leaders_title">En çok yazıp silenler</string>
+    <string name="group_all_members">Tüm üyeler</string>
+    <string name="group_heatmap_title">Grup saat ısı haritası</string>
+    <string name="group_busiest">En hareketli: %1$s %2$s</string>
+    <string name="group_members_count">Üyeler (%1$d)</string>
+    <string name="group_members_empty">Üye bilgisi henüz yok.</string>
+    <string name="group_history_title">Grup geçmişi</string>
+    <string name="group_member_mode_label">Bu gruptaki bildirim modu</string>
+    <string name="group_member_go_contact">Kişi sayfasına git</string>
+    <string name="group_toggle_members_cd">Üyeleri aç/kapat</string>
+    <string name="day_full_mon">Pazartesi</string>
+    <string name="day_full_tue">Salı</string>
+    <string name="day_full_wed">Çarşamba</string>
+    <string name="day_full_thu">Perşembe</string>
+    <string name="day_full_fri">Cuma</string>
+    <string name="day_full_sat">Cumartesi</string>
+    <string name="day_full_sun">Pazar</string>
+    <string name="feed_pause_sheet_title">Bildirimleri duraklat</string>
+    <string name="feed_pause_sheet_desc">Kayıt sürer, yalnızca bildirimler durur.</string>
+    <string name="settings_rules_title">Bildirim kuralları</string>
+    <string name="settings_rules_desc">Kimden, hangi durumda bildirim alacağını belirler.</string>
+    <string name="rules_quiet_range">Saat aralığı</string>
+    <string name="rules_advanced_toggle">Gelişmiş zamanlamalar</string>
 </resources>

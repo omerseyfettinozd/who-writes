@@ -27,6 +27,10 @@ class AndroidPlatformHooks(private val activity: Activity) : PlatformHooks {
         start(intent)
     }
 
+    override fun openUrl(url: String) {
+        start(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+    }
+
     override fun copyToClipboard(text: String) {
         val cm = activity.getSystemService(ClipboardManager::class.java)
         cm?.setPrimaryClip(ClipData.newPlainText("Who Writes", text))
