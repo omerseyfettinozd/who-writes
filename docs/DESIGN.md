@@ -282,3 +282,55 @@ Duraklatma hızlı erişim: Akış başlığındaki durum pill'ine dokununca alt
 
 ## H. Buton denetimi kuralı
 Ekrandaki **her** dokunulabilir öğe ya çalışır ya da hiç gösterilmez. Platformda karşılığı olmayan eylemler (masaüstünde pil, Android'de "daemon PID") gizlenir.
+
+---
+
+# v2.2 — "Sütlü Kahve" teması (2026-11-28) — GEÇERLİ TASARIM DİLİ
+
+> Kullanıcının Notification Recorder için belirlediği asıl tasarım dili budur (NR `claude/notification-recorder-design-c025c7` dalı, v2.1.2).
+> Bu bölüm önceki tüm renk/tipografi/şekil kurallarını (§1, "Dark Studio") **geçersiz kılar**. Ekran yapısı (v2.1 A–H) korunur, görünümü bu bölüme göre yeniden giydirilir.
+> Kaynaklar: `docs/design/sutlu-kahve/NR-HANDOFF.md` (§2 tema, §3 ekran kalıpları), `docs/design/sutlu-kahve/NR-Theme.kt` (birebir renk/tipografi kodu),
+> `docs/design/sutlu-kahve/mockups/*.dc.html` (inline stilli çizimler: ölçü, renk ve metinler oradan okunur). Fontlar: `app/shared/src/commonMain/composeResources/font/` (Fraunces, Nunito).
+
+## K1. Tema
+- `NR-Theme.kt` içindeki tüm renk sabitleri, `lightColorScheme` eşlemesi, avatar paletleri ve tipografi **aynı adlarla** `app/shared/.../ui/theme/Theme.kt`'ye taşınır
+  (Compose Resources `Font(Res.font.…)` ile). Koyu tema yok. Sistem çubukları: Süt zemin (#F7F1E8), koyu ikonlar.
+- Kartlar 22dp köşe, gölgesiz, 1dp #EADCC8 çizgi; chip ve butonlar tam yuvarlak; dokunma alanı ≥ 44dp; liste satırı ≥ 64dp; liste satırları tek kart içinde,
+  ayırıcı avatarın sağından başlar. Emoji yok (bildirim metinleri dahil arayüzde ikon kullan). Saatler "22:17"; gün ayırıcıları "Bugün", "Dün", "25 Kas".
+- Alt gezinme 80dp, krema zemin, üstte 1dp çizgi, seçili öğe 56×32 kurabiye (#E9D3B4) hap, etiket #4A2C17 kalın. Masaüstü rayı aynı renklerle.
+
+## K2. Who Writes anlamsal renkleri (eski AccentX yerine)
+| Durum | Metin/ikon | Kap (pill zemini) | Kenar | NR kaynağı |
+|---|---|---|---|---|
+| Yazıp sildi (abandoned) | #A8401A | #F8DED0 | #C46A45 | Tarçın |
+| Gönderdi (sent) | #2F5E3A | #DDEBDA | #3F7D4E (0.5) | Sağlıklı yeşil |
+| Yazıyor (canlı) | #6F4326 | #E9D3B4 | #6F4326 | Kahve / Kurabiye; nokta animasyonu kahve |
+| Sesli (audio, mixed) | #5E3563 | #E5D5E3 | #5E3563 (0.4) | erik avatar paleti |
+| Kısa dokunuş / bilinmiyor | #6E5A4A | #EFE4D4 | #D9C6AC | soluk metin / Latte |
+| Grup etiketi | #3E6A58 | #DDEBE3 | — | Çay |
+| Dinliyor hapı | #2F5E3A on #DDEBDA | | | Sağlıklı |
+| Bağlanıyor / duraklatıldı | #6F4326 on #E9D3B4 | | | Kahve |
+| Bağlantı yok / hata | #A3261C on #F8DED0, kenar #C7867E | | | Error |
+| Mod pill'leri | Hepsi: kahve/kurabiye · Silme: tarçın · Sessiz: soluk/latte · Kapalı: latte + #A88E72 | | | |
+| İstatistik ve ısı haritası | çubuk/kare #6F4326 alfa 0.15→1.0; liderlik çubuğu tarçın #A8401A 0.7 | | | |
+
+## K3. Ekran uyarlamaları (NR kalıpları)
+- **Akış (NR Main):** başlık "Akış" (Fraunces 30) + sağda Dinliyor hapı; 48dp tam yuvarlak arama (Latte zemin); **3'lü istatistik kartı**:
+  Bugün · Yazıp sildi · Gönderdi (Fraunces 24 sayılar); yatay chip'ler (Tümü, Yazıp sildi, Gönderdi, Sesli, Gruplar; canlı varsa Canlı).
+  Gün başlıkları altında **kişi/grup başına günde tek satır** (NR rehber mantığı): satır = avatar · başlık (B kuralı) · son durumun pill'i ·
+  sağda saat · ikinci satır "Bugün 3 kez yazdı · 2 yazıp sildi"; canlı oturum varsa satır en üste çıkar ve kahve nokta animasyonu gösterir.
+  Satıra dokunmak → **oturum detay alt sayfası (NR Detay):** başlıkta avatar + ad + "Bugün 14:25 · 3 oturum" + kapat; Süt zeminli kutuda o günün
+  oturumları zaman çizelgesi gibi (her biri durum pill'i + süre + saat); tam genişlik ana buton "Tüm geçmişi aç" (kişi/grup detayı);
+  3'lü kare buton: Kopyala (numara) / WhatsApp'ta aç / Kural; liste: "Bu kişiyi sustur", "Bu kayıtları sil" (tarçın, onaylı).
+- **Sohbetler (NR Sohbetler):** başlık + arama ikonu; Kişiler/Gruplar chip'leri sayılı ("Kişiler 12", "Gruplar 3"); "Yalnız yazanlar" anahtarı;
+  bölümler "KİŞİLER" / "GRUPLAR" (12sp/800 büyük harf, #8A6A4C, harf aralığı 1sp); satır sağında rozetler: "2 yazıp sildi" (tarçın etiket), oturum sayısı rozeti (kurabiye).
+- **Kişi/Grup detayı (NR SohbetDetay):** üst çubuk geri · avatar · ad · "Rehberde kayıtlı değil · 5 oturum" · kopyala/WhatsApp; gün ayırıcılar;
+  oturumlar beyaz "balon" kartlar (#FFFFFF, çizgi #EADCC8, 18dp köşe, gönderen köşesi 4dp); grupta balon üstünde gönderen adı (avatar renginde);
+  yazıp sildi balonu tarçın kap + kesik çizgili kenar + "Yazdı ama göndermedi" etiketi; altta kilit ikonlu bilgi hapı "Mesaj içeriği okunmaz · cihazda saklanır".
+  Mod kartı ve istatistik/Grup Nabzı bölümleri v2.1'deki gibi ama yeni temayla; alt gezinme detayda gizli.
+- **Ayarlar (NR Ayarlar):** en üstte **"Dinleme sağlıklı" kartı** + 2×2 durum hücresi (WhatsApp bağlantısı, Bildirim izni, Pil, Otomatik başlatma;
+  masaüstünde: Bağlantı, Arka plan servisi, Otomatik başlatma, Bildirimler). Eksik olan tarçın renkte, dokununca ilgili ayara gider.
+  Ardından BİLDİRİM KURALLARI, ÖZEL KURALLAR, GİZLİLİK, SAKLAMA (7 gün / 30 gün / 180 gün / Süresiz segment), VERİ (Dışa aktar JSON · CSV,
+  Test bildirimi, Yeniden bağlan), HAKKINDA; en altta çerçeveli kırmızı "Tüm geçmişi sil" (onaylı). Bağlantıdan çıkış "Hesap" bölümünde.
+- **Eşleştirme:** aynı akış, Sütlü Kahve kartlarıyla; QR beyaz kart üstünde.
+- Uygulama ikonu: krema zemin, kahve konuşma balonu, iki kahve bir tarçın nokta.

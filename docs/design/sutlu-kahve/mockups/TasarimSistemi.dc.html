@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Tasarım sistemi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;family=Nunito:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6F4326}a:hover{color:#4A2C17}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 860px; height: 844px; box-sizing: border-box; padding: 40px; background: #F7F1E8; color: #2B1D14; font-family: Nunito, system-ui, sans-serif; display: flex; flex-direction: column; gap: 28px">
+
+  <div>
+    <h1 style="margin: 0; font-family: Fraunces, Georgia, serif; font-size: 36px; font-weight: 700">Sütlü Kahve</h1>
+    <div style="font-size: 15px; color: #6E5A4A">Compose için renk, yazı ve bileşen kuralları · Material 3 lightColorScheme</div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #8A6A4C">RENKLER</div>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px">
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #F7F1E8; border: 1px solid #EADCC8"></div><div style="font-size: 13px; font-weight: 800">Süt · zemin</div><div style="font-size: 12px; color: #6E5A4A">background #F7F1E8</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #FFFBF5; border: 1px solid #EADCC8"></div><div style="font-size: 13px; font-weight: 800">Krema · kart</div><div style="font-size: 12px; color: #6E5A4A">surface #FFFBF5</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #EFE4D4"></div><div style="font-size: 13px; font-weight: 800">Latte · alan</div><div style="font-size: 12px; color: #6E5A4A">surfaceVariant #EFE4D4</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #6F4326"></div><div style="font-size: 13px; font-weight: 800">Kahve · ana</div><div style="font-size: 12px; color: #6E5A4A">primary #6F4326</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #E9D3B4"></div><div style="font-size: 13px; font-weight: 800">Kurabiye · seçili</div><div style="font-size: 12px; color: #6E5A4A">primaryContainer #E9D3B4</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #2B1D14"></div><div style="font-size: 13px; font-weight: 800">Espresso · metin</div><div style="font-size: 12px; color: #6E5A4A">onBackground #2B1D14</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #6E5A4A"></div><div style="font-size: 13px; font-weight: 800">Soluk metin</div><div style="font-size: 12px; color: #6E5A4A">onSurfaceVariant #6E5A4A</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #EADCC8"></div><div style="font-size: 13px; font-weight: 800">Çizgi</div><div style="font-size: 12px; color: #6E5A4A">outlineVariant #EADCC8</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #A8401A"></div><div style="font-size: 13px; font-weight: 800">Tarçın · silinen</div><div style="font-size: 12px; color: #6E5A4A">#A8401A / kap #F8DED0</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #3E6A58"></div><div style="font-size: 13px; font-weight: 800">Çay · medya</div><div style="font-size: 12px; color: #6E5A4A">#3E6A58 / kap #DDEBE3</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #3F7D4E"></div><div style="font-size: 13px; font-weight: 800">Durum · dinliyor</div><div style="font-size: 12px; color: #6E5A4A">#3F7D4E / kap #DDEBDA</div></div>
+      <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 14px; background: #A3261C"></div><div style="font-size: 13px; font-weight: 800">Hata · sil</div><div style="font-size: 12px; color: #6E5A4A">error #A3261C</div></div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #8A6A4C">YAZI</div>
+      <div style="background: #FFFBF5; border: 1px solid #EADCC8; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-family: Fraunces, Georgia, serif; font-size: 30px; font-weight: 700">Akış</span><span style="font-size: 12px; color: #6E5A4A">Fraunces 30/700 · ekran başlığı</span></div>
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-family: Fraunces, Georgia, serif; font-size: 20px; font-weight: 700">Mehmet</span><span style="font-size: 12px; color: #6E5A4A">Fraunces 20/700 · sayfa başlığı</span></div>
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 16px; font-weight: 700">Satır başlığı</span><span style="font-size: 12px; color: #6E5A4A">Nunito 16/700</span></div>
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px">Mesaj metni</span><span style="font-size: 12px; color: #6E5A4A">Nunito 15/400 · satır 21</span></div>
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 13px; color: #6E5A4A">22:17 · ikincil</span><span style="font-size: 12px; color: #6E5A4A">Nunito 13/400</span></div>
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #8A6A4C">BÖLÜM</span><span style="font-size: 12px; color: #6E5A4A">Nunito 12/800 · büyük harf</span></div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #8A6A4C">BİLEŞENLER</div>
+      <div style="background: #FFFBF5; border: 1px solid #EADCC8; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+          <button style="height: 44px; padding: 0 20px; border-radius: 22px; border: 0; background: #6F4326; color: #FFF6EC; font-size: 15px; font-weight: 800">Ana buton</button>
+          <button style="height: 44px; padding: 0 18px; border-radius: 22px; border: 0; background: #F1E6D6; color: #2B1D14; font-size: 15px; font-weight: 700">İkincil</button>
+          <button style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #D9C6AC; background: transparent; color: #4A3A2E; font-size: 14px; font-weight: 600">Chip</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+          <span style="font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 9px; background: #F8DED0; color: #8E3414">1 silinen</span>
+          <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 9px; background: #DDEBE3; color: #2E5245">2 medya</span>
+          <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 9px; background: #F1E6D6; color: #6E5A4A">2 mesaj</span>
+          <span style="font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 9px; background: #E9D3B4; color: #4A2C17">9</span>
+        </div>
+        <div style="font-size: 13px; line-height: 20px; color: #4A3A2E">
+          Köşe: kart 22 · balon 18 (gönderen köşesi 4) · chip/buton tam yuvarlak · ikon kutusu 12<br>
+          Boşluk: 4 / 8 / 12 / 16 / 20 · liste satırı min 64 · dokunma alanı ≥ 44<br>
+          Kartlar gölgesiz, 1 px #EADCC8 çizgi · ayırıcı #F0E4D3 · ikon çizgi 2 px
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":860,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
