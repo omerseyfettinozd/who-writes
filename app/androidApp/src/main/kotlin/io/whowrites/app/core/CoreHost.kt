@@ -48,6 +48,8 @@ object CoreHost {
     @Volatile
     private var notifier: AndroidNotifier? = null
 
+    val uiClient: EmbeddedCoreClient by lazy { EmbeddedCoreClient() }
+
     private val lock = Any()
 
     /** Starts the core once per process. Safe to call repeatedly from any thread. */

@@ -1,6 +1,5 @@
 package io.whowrites.util
 
-import io.whowrites.model.Contact
 import io.whowrites.model.Session
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -194,8 +193,6 @@ fun maskPhone(raw: String): String {
 
 fun stripJidDomain(jid: String): String = jid.substringBefore('@').ifBlank { jid }
 
-fun Contact.displayName(): String = fallbackIdentity().title
-
 fun Session.senderDisplayName(): String =
     senderTitle.orEmpty().ifBlank { senderName }.ifBlank { stripJidDomain(senderId) }
 
@@ -280,4 +277,41 @@ fun parseDeepLinkContactId(uri: String?): String? {
     val rawId = uri.removePrefix(prefix).substringBefore('?').substringBefore('#').trim()
     if (rawId.isEmpty()) return null
     return decodeRouteParam(rawId)
+}
+
+/**
+ * Converts a local file path returned by `data.export` into a `file://` URI targeting its parent folder.
+ */
+fun fileFolderUri(filePath: String): String {
+    val normalized = filePath.trim().replace('\\', '/')
+    val lastSlash = normalized.lastIndexOf('/')
+    val folder = when {
+        lastSlash < 0 -> "."
+        lastSlash == 0 -> "/"
+        lastSlash == 2 && normalized[1] == ':' -> normalized.substring(0, 3)
+        else -> normalized.substring(0, lastSlash)
+    }
+    val encoded = encodeUriPath(folder)
+    return if (encoded.startsWith('/')) "file://$encoded" else "file:///$encoded"
+}
+
+private fun encodeUriPath(path: String): String {
+    val bytes = path.encodeToByteArray()
+    val sb = StringBuilder(bytes.size)
+    for (b in bytes) {
+        val c = b.toInt() and 0xFF
+        val safe = (c in 'a'.code..'z'.code) ||
+            (c in 'A'.code..'Z'.code) ||
+            (c in '0'.code..'9'.code) ||
+            c == '-'.code || c == '_'.code || c == '.'.code || c == '~'.code ||
+            c == '/'.code || c == ':'.code
+        if (safe) {
+            sb.append(c.toChar())
+        } else {
+            sb.append('%')
+            sb.append("0123456789ABCDEF"[c ushr 4])
+            sb.append("0123456789ABCDEF"[c and 0x0F])
+        }
+    }
+    return sb.toString()
 }

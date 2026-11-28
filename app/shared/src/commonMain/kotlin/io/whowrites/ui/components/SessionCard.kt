@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -29,12 +31,15 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +60,6 @@ import io.whowrites.model.SessionReason
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_close
 import io.whowrites.shared.resources.action_delete
-import io.whowrites.shared.resources.feed_context_set_rule
 import io.whowrites.shared.resources.feed_detail_contact_history
 import io.whowrites.shared.resources.feed_detail_contact_rule
 import io.whowrites.shared.resources.feed_detail_delete
@@ -92,6 +96,7 @@ import io.whowrites.util.formatClockTimeWithSeconds
 import io.whowrites.util.formatDuration
 import io.whowrites.util.liveDurationMs
 import io.whowrites.util.senderDisplayName
+import io.whowrites.viewmodel.ResolvedRuleMode
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -115,6 +120,7 @@ fun rememberLiveBorderAlpha(): Float {
 /**
  * Compact horizontal live-strip card shown at the top of Feed when someone is typing.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LiveSessionChip(
     session: Session,
@@ -161,7 +167,7 @@ fun LiveSessionChip(
 
 /**
  * Session card per DESIGN §3.1, supporting live ticking duration, pulsing cyan border,
- * desktop hover, long-press and right-click context menu.
+ * desktop hover, long-press and right-click quick rule + confirmed delete menu.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -169,7 +175,10 @@ fun SessionCard(
     session: Session,
     nowMs: Long,
     onClick: () -> Unit,
-    onSetRule: (() -> Unit)? = null,
+    resolvedRule: ResolvedRuleMode? = null,
+    onSetMode: ((String) -> Unit)? = null,
+    onClearRule: (() -> Unit)? = null,
+    onToggleVip: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     selected: Boolean = false,
     isEnglish: Boolean = false,
@@ -180,6 +189,7 @@ fun SessionCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     val borderColor = when {
         isLive -> AccentCyan.copy(alpha = liveAlpha)
@@ -200,7 +210,8 @@ fun SessionCard(
         stringResource(Res.string.feed_typed_duration, durationText)
     }
 
-    val hasMenu = onSetRule != null || onDelete != null
+    val hasRuleMenu = resolvedRule != null && onSetMode != null && onClearRule != null
+    val hasMenu = hasRuleMenu || onDelete != null
 
     Box(modifier = modifier.fillMaxWidth()) {
         Surface(
@@ -316,33 +327,24 @@ fun SessionCard(
                 onDismissRequest = { menuExpanded = false },
                 containerColor = BgSurface,
             ) {
-                if (onSetRule != null) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(Res.string.feed_context_set_rule),
-                                color = TextPrimary,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = null,
-                                tint = AccentCyan,
-                                modifier = Modifier.size(Dimens.IconInline),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onSetRule()
-                        },
+                if (resolvedRule != null && onSetMode != null && onClearRule != null) {
+                    RuleQuickMenuItems(
+                        resolved = resolvedRule,
+                        isGroupChat = session.isGroup,
+                        onDismiss = { menuExpanded = false },
+                        onSetMode = onSetMode,
+                        onClearMode = onClearRule,
+                        onToggleVip = if (!session.isGroup) onToggleVip else null,
                     )
                 }
                 if (onDelete != null) {
+                    if (hasRuleMenu) {
+                        HorizontalDivider(color = StrokeSubtle)
+                    }
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = stringResource(Res.string.action_delete),
+                                text = stringResource(Res.string.feed_detail_delete),
                                 color = AccentRed,
                             )
                         },
@@ -356,19 +358,31 @@ fun SessionCard(
                         },
                         onClick = {
                             menuExpanded = false
-                            onDelete()
+                            confirmDelete = true
                         },
                     )
                 }
             }
         }
     }
+
+    if (confirmDelete && onDelete != null) {
+        ConfirmActionDialog(
+            title = stringResource(Res.string.feed_detail_delete_title),
+            message = stringResource(Res.string.feed_detail_delete_message),
+            confirmText = stringResource(Res.string.action_delete),
+            confirmColor = AccentRed,
+            onConfirm = onDelete,
+            onDismiss = { confirmDelete = false },
+        )
+    }
 }
 
 /**
  * Compact history card used on contact and group detail screens: status badge + duration on
  * the left, clock time on the right. [showSender] adds the sender title on top (group history).
- * Long-press / right-click opens a delete menu when [onDelete] is provided.
+ * Tapping opens session details ([onClick]); long-press / right-click opens confirmed delete when
+ * [onDelete] is provided.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -376,13 +390,17 @@ fun SessionHistoryCard(
     session: Session,
     nowMs: Long,
     showSender: Boolean,
+    onClick: () -> Unit,
     onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
     isEnglish: Boolean = false,
 ) {
     val isLive = session.isOpen
     val liveAlpha = if (isLive) rememberLiveBorderAlpha() else 1f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
     val durationLabel = if (session.media == SessionMedia.AUDIO) {
         stringResource(Res.string.feed_recorded_duration, durationText)
@@ -395,6 +413,7 @@ fun SessionHistoryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(Shapes.Card)
+                .hoverable(interactionSource)
                 .pointerInput(onDelete != null) {
                     if (onDelete == null) return@pointerInput
                     awaitPointerEventScope {
@@ -406,19 +425,17 @@ fun SessionHistoryCard(
                         }
                     }
                 }
-                .then(
-                    if (onDelete != null) {
-                        Modifier.combinedClickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = {},
-                            onLongClick = { menuExpanded = true },
-                        )
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = if (onDelete != null) {
+                        { menuExpanded = true }
                     } else {
-                        Modifier
+                        null
                     },
                 ),
-            color = BgSurface,
+            color = if (isHovered) BgSurfaceAlt else BgSurface,
             shape = Shapes.Card,
             border = BorderStroke(
                 Dimens.BorderWidth,
@@ -472,7 +489,7 @@ fun SessionHistoryCard(
                 containerColor = BgSurface,
             ) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(Res.string.action_delete), color = AccentRed) },
+                    text = { Text(text = stringResource(Res.string.feed_detail_delete), color = AccentRed) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
@@ -483,11 +500,22 @@ fun SessionHistoryCard(
                     },
                     onClick = {
                         menuExpanded = false
-                        onDelete()
+                        confirmDelete = true
                     },
                 )
             }
         }
+    }
+
+    if (confirmDelete && onDelete != null) {
+        ConfirmActionDialog(
+            title = stringResource(Res.string.feed_detail_delete_title),
+            message = stringResource(Res.string.feed_detail_delete_message),
+            confirmText = stringResource(Res.string.action_delete),
+            confirmColor = AccentRed,
+            onConfirm = onDelete,
+            onDismiss = { confirmDelete = false },
+        )
     }
 }
 
@@ -501,13 +529,54 @@ fun sessionReasonLabel(reason: String): String = when (reason) {
 }
 
 /**
+ * Shared bottom-sheet wrapper around [SessionDetailContent] used by Feed, Contact Detail,
+ * and Group Pulse.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SessionDetailBottomSheet(
+    session: Session,
+    nowMs: Long,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onOpenContactHistory: ((String) -> Unit)?,
+    onOpenRulePicker: () -> Unit,
+    onDeleteSession: (String) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = BgSurface,
+    ) {
+        SessionDetailContent(
+            session = session,
+            nowMs = nowMs,
+            onOpenContactHistory = onOpenContactHistory?.let { open ->
+                { contactId ->
+                    onDismiss()
+                    open(contactId)
+                }
+            },
+            onOpenRulePicker = onOpenRulePicker,
+            onDeleteSession = { id ->
+                onDeleteSession(id)
+                onDismiss()
+            },
+            isEnglish = isEnglish,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+        )
+    }
+}
+
+/**
  * Detailed session inspector rendered inside either a mobile ModalBottomSheet or a desktop side pane.
  */
 @Composable
 fun SessionDetailContent(
     session: Session,
     nowMs: Long,
-    onOpenContactHistory: (String) -> Unit,
+    onOpenContactHistory: ((String) -> Unit)?,
     onOpenRulePicker: () -> Unit,
     onDeleteSession: (String) -> Unit,
     onClose: (() -> Unit)? = null,
@@ -635,12 +704,14 @@ fun SessionDetailContent(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
-            WwPrimaryButton(
-                text = stringResource(Res.string.feed_detail_contact_history),
-                onClick = { onOpenContactHistory(session.senderId) },
-                icon = Icons.Rounded.History,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (onOpenContactHistory != null) {
+                WwPrimaryButton(
+                    text = stringResource(Res.string.feed_detail_contact_history),
+                    onClick = { onOpenContactHistory(session.senderId) },
+                    icon = Icons.Rounded.History,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             WwSecondaryButton(
                 text = stringResource(Res.string.feed_detail_contact_rule),
                 onClick = onOpenRulePicker,

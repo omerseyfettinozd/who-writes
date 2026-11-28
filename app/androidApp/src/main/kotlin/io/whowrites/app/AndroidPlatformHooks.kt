@@ -36,6 +36,15 @@ class AndroidPlatformHooks(private val activity: Activity) : PlatformHooks {
         cm?.setPrimaryClip(ClipData.newPlainText("Who Writes", text))
     }
 
+    override fun shareText(fileName: String, mime: String, content: String) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_TEXT, content)
+            putExtra(Intent.EXTRA_SUBJECT, fileName)
+        }
+        start(Intent.createChooser(sendIntent, fileName))
+    }
+
     override fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33) {
             ActivityCompat.requestPermissions(

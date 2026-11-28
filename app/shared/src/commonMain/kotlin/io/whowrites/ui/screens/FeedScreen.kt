@@ -21,12 +21,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -45,6 +47,9 @@ import io.whowrites.model.ConnState
 import io.whowrites.model.Session
 import io.whowrites.model.Status
 import io.whowrites.shared.resources.Res
+import io.whowrites.shared.resources.empty_feed_clear_filters
+import io.whowrites.shared.resources.empty_feed_filtered_subtitle
+import io.whowrites.shared.resources.empty_feed_filtered_title
 import io.whowrites.shared.resources.empty_feed_subtitle
 import io.whowrites.shared.resources.empty_feed_title
 import io.whowrites.shared.resources.feed_filter_all
@@ -70,6 +75,7 @@ import io.whowrites.ui.components.PauseSheetContent
 import io.whowrites.ui.components.QuickRuleDialog
 import io.whowrites.ui.components.SectionHeader
 import io.whowrites.ui.components.SessionCard
+import io.whowrites.ui.components.SessionDetailBottomSheet
 import io.whowrites.ui.components.SessionDetailContent
 import io.whowrites.ui.components.StatusPill
 import io.whowrites.ui.components.WwSearchField
@@ -87,14 +93,17 @@ import io.whowrites.util.dayKey
 import io.whowrites.util.formatDayHeader
 import io.whowrites.util.formatRemainingPause
 import io.whowrites.util.senderDisplayName
+import io.whowrites.viewmodel.FeedEmptyState
 import io.whowrites.viewmodel.FeedFilter
 import io.whowrites.viewmodel.FeedUiState
+import io.whowrites.viewmodel.RuleStoreState
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
     uiState: FeedUiState,
+    rulesState: RuleStoreState,
     connection: ClientConnection,
     status: Status,
     isPaused: Boolean,
@@ -105,11 +114,14 @@ fun FeedScreen(
     isEnglish: Boolean,
     onFilterChange: (FeedFilter) -> Unit,
     onQueryChange: (String) -> Unit,
+    onClearFilters: () -> Unit,
     onSelectSession: (String?) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onDeleteSession: (String) -> Unit,
     onSetQuickRule: (Session, String) -> Unit,
+    onClearQuickRule: (Session) -> Unit,
+    onToggleQuickVip: (Session) -> Unit,
     onOpenContact: (String) -> Unit,
     onPauseFor: (Long) -> Unit,
     onPauseUntilTomorrow: () -> Unit,
@@ -125,6 +137,7 @@ fun FeedScreen(
         Row(modifier = modifier.fillMaxSize()) {
             FeedListPane(
                 uiState = uiState,
+                rulesState = rulesState,
                 connection = connection,
                 status = status,
                 isPaused = isPaused,
@@ -134,11 +147,14 @@ fun FeedScreen(
                 isEnglish = isEnglish,
                 onFilterChange = onFilterChange,
                 onQueryChange = onQueryChange,
+                onClearFilters = onClearFilters,
                 onSelectSession = onSelectSession,
                 onLoadMore = onLoadMore,
                 onRetry = onRetry,
                 onDeleteSession = onDeleteSession,
-                onRequestSetRule = { ruleTargetSession = it },
+                onSetQuickRule = onSetQuickRule,
+                onClearQuickRule = onClearQuickRule,
+                onToggleQuickVip = onToggleQuickVip,
                 onStatusPillClick = { showPauseSheet = true },
                 modifier = Modifier
                     .width(Dimens.DualPaneListWidth)
@@ -174,6 +190,7 @@ fun FeedScreen(
     } else {
         FeedListPane(
             uiState = uiState,
+            rulesState = rulesState,
             connection = connection,
             status = status,
             isPaused = isPaused,
@@ -183,38 +200,28 @@ fun FeedScreen(
             isEnglish = isEnglish,
             onFilterChange = onFilterChange,
             onQueryChange = onQueryChange,
+            onClearFilters = onClearFilters,
             onSelectSession = onSelectSession,
             onLoadMore = onLoadMore,
             onRetry = onRetry,
             onDeleteSession = onDeleteSession,
-            onRequestSetRule = { ruleTargetSession = it },
+            onSetQuickRule = onSetQuickRule,
+            onClearQuickRule = onClearQuickRule,
+            onToggleQuickVip = onToggleQuickVip,
             onStatusPillClick = { showPauseSheet = true },
             modifier = modifier.fillMaxSize(),
         )
 
         if (selectedSession != null) {
-            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            ModalBottomSheet(
-                onDismissRequest = { onSelectSession(null) },
-                sheetState = sheetState,
-                containerColor = BgSurface,
-            ) {
-                SessionDetailContent(
-                    session = selectedSession,
-                    nowMs = uiState.nowMs,
-                    onOpenContactHistory = { contactId ->
-                        onSelectSession(null)
-                        onOpenContact(contactId)
-                    },
-                    onOpenRulePicker = { ruleTargetSession = selectedSession },
-                    onDeleteSession = { id ->
-                        onDeleteSession(id)
-                        onSelectSession(null)
-                    },
-                    isEnglish = isEnglish,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            }
+            SessionDetailBottomSheet(
+                session = selectedSession,
+                nowMs = uiState.nowMs,
+                isEnglish = isEnglish,
+                onDismiss = { onSelectSession(null) },
+                onOpenContactHistory = onOpenContact,
+                onOpenRulePicker = { ruleTargetSession = selectedSession },
+                onDeleteSession = onDeleteSession,
+            )
         }
     }
 
@@ -246,9 +253,17 @@ fun FeedScreen(
     }
 
     ruleTargetSession?.let { target ->
+        val groupId = if (target.isGroup) target.chatId else ""
+        val resolved = rulesState.resolve(
+            groupId = groupId,
+            contactId = target.senderId,
+            isGroupChat = target.isGroup,
+        )
         QuickRuleDialog(
             targetName = target.senderDisplayName(),
+            resolved = resolved,
             onConfirm = { mode -> onSetQuickRule(target, mode) },
+            onResetToDefault = { onClearQuickRule(target) },
             onDismiss = { ruleTargetSession = null },
         )
     }
@@ -258,6 +273,7 @@ fun FeedScreen(
 @Composable
 private fun FeedListPane(
     uiState: FeedUiState,
+    rulesState: RuleStoreState,
     connection: ClientConnection,
     status: Status,
     isPaused: Boolean,
@@ -267,11 +283,14 @@ private fun FeedListPane(
     isEnglish: Boolean,
     onFilterChange: (FeedFilter) -> Unit,
     onQueryChange: (String) -> Unit,
+    onClearFilters: () -> Unit,
     onSelectSession: (String?) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
     onDeleteSession: (String) -> Unit,
-    onRequestSetRule: (Session) -> Unit,
+    onSetQuickRule: (Session, String) -> Unit,
+    onClearQuickRule: (Session) -> Unit,
+    onToggleQuickVip: (Session) -> Unit,
     onStatusPillClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -372,7 +391,7 @@ private fun FeedListPane(
 
         Spacer(modifier = Modifier.height(Dimens.Space10))
 
-        val errorMsg = uiState.error ?: (connection as? ClientConnection.Failed)?.reason
+        val errorMsg = uiState.error ?: rulesState.error ?: (connection as? ClientConnection.Failed)?.reason
         if (errorMsg != null) {
             CoreErrorCard(
                 message = errorMsg,
@@ -411,11 +430,27 @@ private fun FeedListPane(
                 }
             }
             uiState.items.isEmpty() && errorMsg == null -> {
-                EmptyStateView(
-                    icon = Icons.Rounded.Visibility,
-                    title = stringResource(Res.string.empty_feed_title),
-                    subtitle = stringResource(Res.string.empty_feed_subtitle),
-                )
+                if (uiState.emptyState == FeedEmptyState.NO_MATCHES) {
+                    EmptyStateView(
+                        icon = Icons.Rounded.SearchOff,
+                        title = stringResource(Res.string.empty_feed_filtered_title),
+                        subtitle = stringResource(Res.string.empty_feed_filtered_subtitle),
+                        action = {
+                            TextButton(onClick = onClearFilters) {
+                                Text(
+                                    text = stringResource(Res.string.empty_feed_clear_filters),
+                                    color = AccentCyan,
+                                )
+                            }
+                        },
+                    )
+                } else {
+                    EmptyStateView(
+                        icon = Icons.Rounded.Visibility,
+                        title = stringResource(Res.string.empty_feed_title),
+                        subtitle = stringResource(Res.string.empty_feed_subtitle),
+                    )
+                }
             }
             else -> {
                 LazyColumn(
@@ -445,13 +480,25 @@ private fun FeedListPane(
                             items = daySessions,
                             key = { it.id },
                         ) { session ->
+                            val resolved = rulesState.resolve(
+                                groupId = if (session.isGroup) session.chatId else "",
+                                contactId = session.senderId,
+                                isGroupChat = session.isGroup,
+                            )
                             SessionCard(
                                 session = session,
                                 nowMs = uiState.nowMs,
                                 selected = session.id == uiState.selectedSessionId,
                                 isEnglish = isEnglish,
                                 onClick = { onSelectSession(session.id) },
-                                onSetRule = { onRequestSetRule(session) },
+                                resolvedRule = resolved,
+                                onSetMode = { mode -> onSetQuickRule(session, mode) },
+                                onClearRule = { onClearQuickRule(session) },
+                                onToggleVip = if (!session.isGroup) {
+                                    { onToggleQuickVip(session) }
+                                } else {
+                                    null
+                                },
                                 onDelete = { onDeleteSession(session.id) },
                                 modifier = Modifier.animateItem(),
                             )

@@ -8,6 +8,7 @@ import io.whowrites.core.CoreEvent
 import io.whowrites.model.ChatSummary
 import io.whowrites.util.systemNowMs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,11 +44,13 @@ data class ChatsUiState(
 class ChatsViewModel(
     private val api: CoreApi,
     private val clock: () -> Long = ::systemNowMs,
+    ruleEditor: RuleEditor? = null,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
-    private val rules = RuleEditor(api)
+    val rules: RuleEditor = ruleEditor ?: RuleEditor(api = api, scope = vmScope)
+    val rulesState: StateFlow<RuleStoreState> = rules.state
 
     private val _uiState = MutableStateFlow(ChatsUiState(nowMs = clock()))
     val uiState: StateFlow<ChatsUiState> = _uiState.asStateFlow()
@@ -59,8 +62,23 @@ class ChatsViewModel(
     init {
         observeConnection()
         observeEvents()
+        observeRules()
         if (api.connection.value is ClientConnection.Connected) {
             refresh()
+        }
+    }
+
+    private fun observeRules() {
+        vmScope.launch {
+            rules.state.collect { store ->
+                _uiState.update { state ->
+                    if (state.items.isEmpty()) {
+                        state
+                    } else {
+                        state.copy(items = state.items.map { it.withRuleStore(store) })
+                    }
+                }
+            }
         }
     }
 
@@ -123,6 +141,7 @@ class ChatsViewModel(
     fun refresh() {
         loadFirstPage()
         refreshCounts()
+        vmScope.launch { rules.refreshIfNeeded() }
     }
 
     private fun refreshCounts() {
@@ -155,9 +174,10 @@ class ChatsViewModel(
                     limit = PAGE_SIZE,
                     offset = 0,
                 )
+                val store = rules.state.value
                 _uiState.update {
                     it.copy(
-                        items = res.items,
+                        items = res.items.map { item -> item.withRuleStore(store) },
                         total = res.total,
                         isLoading = false,
                         error = null,
@@ -186,13 +206,15 @@ class ChatsViewModel(
                     limit = PAGE_SIZE,
                     offset = state.items.size,
                 )
+                val store = rules.state.value
                 _uiState.update { current ->
                     if (loadJob !== generation) {
                         current.copy(isLoadingMore = false)
                     } else {
                         val seen = current.items.mapTo(HashSet()) { it.id }
+                        val incoming = res.items.filter { it.id !in seen }.map { it.withRuleStore(store) }
                         current.copy(
-                            items = current.items + res.items.filter { it.id !in seen },
+                            items = current.items + incoming,
                             total = res.total,
                             isLoadingMore = false,
                         )
@@ -207,50 +229,39 @@ class ChatsViewModel(
     }
 
     fun setMode(chat: ChatSummary, mode: String) {
-        vmScope.launch {
-            try {
-                val saved = if (chat.isGroup) {
-                    rules.setMode(groupId = chat.id, contactId = "", mode = mode)
-                } else {
-                    rules.setMode(groupId = "", contactId = chat.id, mode = mode)
-                }
-                patchItem(chat.id) { it.copy(mode = saved.mode, vip = if (chat.isGroup) it.vip else saved.vip) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "rules.set failed") }
-            }
+        val groupId = if (chat.isGroup) chat.id else ""
+        val contactId = if (chat.isGroup) "" else chat.id
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.setMode(groupId = groupId, contactId = contactId, mode = mode)
         }
     }
 
     fun clearMode(chat: ChatSummary) {
-        vmScope.launch {
-            try {
-                if (chat.isGroup) {
-                    rules.clear(groupId = chat.id, contactId = "")
-                } else {
-                    rules.clear(groupId = "", contactId = chat.id)
-                }
-                patchItem(chat.id) { it.copy(mode = null, vip = false) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "rules.delete failed") }
-            }
+        val groupId = if (chat.isGroup) chat.id else ""
+        val contactId = if (chat.isGroup) "" else chat.id
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.clear(groupId = groupId, contactId = contactId)
         }
     }
 
     fun toggleVip(chat: ChatSummary) {
         if (chat.isGroup) return
-        vmScope.launch {
-            try {
-                val saved = rules.setVip(groupId = "", contactId = chat.id, vip = !chat.vip, isGroupChat = false)
-                patchItem(chat.id) { it.copy(mode = saved.mode, vip = saved.vip) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "rules.set failed") }
-            }
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.toggleVip(groupId = "", contactId = chat.id, isGroupChat = false)
         }
     }
 
-    private fun patchItem(id: String, transform: (ChatSummary) -> ChatSummary) {
-        _uiState.update { state ->
-            state.copy(items = state.items.map { if (it.id == id) transform(it) else it })
+    private fun ChatSummary.withRuleStore(store: RuleStoreState): ChatSummary {
+        val key = if (isGroup) RuleKey(groupId = id, contactId = "") else RuleKey(groupId = "", contactId = id)
+        val rule = store.rulesByKey[key]
+        return when {
+            key in store.pendingKeys || store.isLoaded -> {
+                copy(mode = rule?.mode, vip = if (isGroup) false else rule?.vip == true)
+            }
+            rule != null -> {
+                copy(mode = rule.mode, vip = if (isGroup) false else rule.vip)
+            }
+            else -> this
         }
     }
 

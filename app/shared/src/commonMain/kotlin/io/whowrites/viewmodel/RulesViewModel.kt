@@ -11,6 +11,7 @@ import io.whowrites.model.Rule
 import io.whowrites.model.Settings
 import io.whowrites.model.Timing
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,10 +37,12 @@ class RulesViewModel(
     private val api: CoreApi,
     private val onSettingsUpdated: (Settings) -> Unit = {},
     private val json: Json = JsonRpcCodec.DefaultJson,
+    ruleEditor: RuleEditor? = null,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
+    val rules: RuleEditor = ruleEditor ?: RuleEditor(api = api, scope = vmScope)
 
     private val _uiState = MutableStateFlow(RulesUiState())
     val uiState: StateFlow<RulesUiState> = _uiState.asStateFlow()
@@ -47,6 +50,7 @@ class RulesViewModel(
     init {
         observeConnection()
         observeEvents()
+        observeRuleStore()
         if (api.connection.value is ClientConnection.Connected) {
             refresh()
         }
@@ -74,22 +78,38 @@ class RulesViewModel(
         }
     }
 
+    private fun observeRuleStore() {
+        vmScope.launch {
+            rules.state.collect { store ->
+                val list = store.rules
+                _uiState.update { current ->
+                    current.copy(
+                        settings = store.settings,
+                        rules = list,
+                        error = store.error ?: current.error,
+                    )
+                }
+                resolveMissingTitles(list)
+            }
+        }
+    }
+
     fun refresh() {
         vmScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val settings = api.settingsGet()
-                val rules = api.rulesList().items
+                rules.refresh(throwOnError = true, refreshSettings = true)
+                val store = rules.state.value
                 _uiState.update {
                     it.copy(
-                        settings = settings,
-                        rules = rules,
+                        settings = store.settings,
+                        rules = store.rules,
                         isLoading = false,
                         error = null,
                     )
                 }
-                onSettingsUpdated(settings)
-                loadTitles()
+                onSettingsUpdated(store.settings)
+                loadTitles(store.rules)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isLoading = false, error = e.message ?: "Failed to load rules")
@@ -140,21 +160,8 @@ class RulesViewModel(
     }
 
     fun deleteRule(ruleId: String) {
-        vmScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null) }
-            try {
-                api.rulesDelete(ruleId)
-                _uiState.update { state ->
-                    state.copy(
-                        rules = state.rules.filterNot { it.id == ruleId },
-                        isSaving = false,
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(isSaving = false, error = e.message ?: "rules.delete failed")
-                }
-            }
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.deleteById(ruleId)
         }
     }
 
@@ -163,6 +170,7 @@ class RulesViewModel(
             _uiState.update { it.copy(isSaving = true, error = null) }
             try {
                 val updated = api.settingsSet(patch)
+                rules.updateSettings(updated)
                 _uiState.update {
                     it.copy(settings = updated, isSaving = false, error = null)
                 }
@@ -175,8 +183,8 @@ class RulesViewModel(
         }
     }
 
-    /** Resolves display titles for rule targets via paged `chats.list` (all contacts and groups). */
-    private fun loadTitles() {
+    /** Resolves display titles for rule targets via paged `chats.list` and `chats.get` for any missing target. */
+    private fun loadTitles(currentRules: List<Rule>) {
         vmScope.launch {
             val titles = HashMap<String, String>()
             for (kind in listOf("contact", "group")) {
@@ -192,7 +200,31 @@ class RulesViewModel(
                     }
                 }
             }
+            for (rule in currentRules) {
+                for (id in listOf(rule.groupId, rule.contactId)) {
+                    if (id.isNotBlank() && id !in titles) {
+                        runCatching { api.chatsGet(id) }.onSuccess { titles[id] = it.title }
+                    }
+                }
+            }
             _uiState.update { it.copy(titlesById = titles) }
+        }
+    }
+
+    private fun resolveMissingTitles(currentRules: List<Rule>) {
+        val known = _uiState.value.titlesById
+        val missingIds = currentRules.flatMap { listOf(it.groupId, it.contactId) }
+            .filter { it.isNotBlank() && it !in known }
+            .distinct()
+        if (missingIds.isEmpty()) return
+        vmScope.launch {
+            val resolved = HashMap<String, String>()
+            for (id in missingIds) {
+                runCatching { api.chatsGet(id) }.onSuccess { resolved[id] = it.title }
+            }
+            if (resolved.isNotEmpty()) {
+                _uiState.update { it.copy(titlesById = it.titlesById + resolved) }
+            }
         }
     }
 

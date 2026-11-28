@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import io.whowrites.model.QuietHours
@@ -44,6 +45,7 @@ import io.whowrites.model.Timing
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_cancel
 import io.whowrites.shared.resources.action_confirm
+import io.whowrites.shared.resources.action_delete
 import io.whowrites.shared.resources.contact_vip_cd
 import io.whowrites.shared.resources.day_fri
 import io.whowrites.shared.resources.day_mon
@@ -61,6 +63,7 @@ import io.whowrites.shared.resources.rules_default_group
 import io.whowrites.shared.resources.rules_defaults_desc
 import io.whowrites.shared.resources.rules_defaults_title
 import io.whowrites.shared.resources.rules_delete_cd
+import io.whowrites.shared.resources.rules_delete_confirm_title
 import io.whowrites.shared.resources.rules_list_desc
 import io.whowrites.shared.resources.rules_list_empty
 import io.whowrites.shared.resources.rules_list_title
@@ -83,6 +86,7 @@ import io.whowrites.shared.resources.rules_timing_seconds
 import io.whowrites.shared.resources.rules_timing_seconds_dec
 import io.whowrites.shared.resources.settings_rules_desc
 import io.whowrites.shared.resources.settings_rules_title
+import io.whowrites.ui.components.ConfirmActionDialog
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.ModePill
 import io.whowrites.ui.components.SegmentedSelector
@@ -250,6 +254,7 @@ fun NotificationRulesCard(
             text = stringResource(Res.string.rules_quiet_range),
             style = MaterialTheme.typography.bodySmall,
             color = TextMuted,
+            modifier = Modifier.alpha(if (qh.enabled) 1f else 0.4f),
         )
         Spacer(modifier = Modifier.height(Dimens.Space6))
         Row(
@@ -260,16 +265,19 @@ fun NotificationRulesCard(
             TimeChipButton(
                 time = qh.start,
                 onClick = { pickStartTime = true },
+                enabled = qh.enabled,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = "→",
                 style = MaterialTheme.typography.titleMedium,
                 color = TextMuted,
+                modifier = Modifier.alpha(if (qh.enabled) 1f else 0.4f),
             )
             TimeChipButton(
                 time = qh.end,
                 onClick = { pickEndTime = true },
+                enabled = qh.enabled,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -283,6 +291,7 @@ fun NotificationRulesCard(
                 WwFilterChip(
                     label = label,
                     selected = active,
+                    enabled = qh.enabled,
                     onClick = {
                         val nextDays = if (active) {
                             qh.days.filterNot { it == dayNum }
@@ -450,6 +459,8 @@ fun CustomRulesCard(
     onDeleteRule: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var pendingDeleteRule by remember { mutableStateOf<Rule?>(null) }
+
     SettingsCard(
         title = stringResource(Res.string.rules_list_title),
         description = stringResource(Res.string.rules_list_desc),
@@ -473,10 +484,24 @@ fun CustomRulesCard(
                     RuleListRow(
                         rule = rule,
                         titlesById = uiState.titlesById,
-                        onDelete = { rule.id?.let(onDeleteRule) },
+                        onDelete = { pendingDeleteRule = rule },
                     )
                 }
             }
+        }
+    }
+
+    pendingDeleteRule?.let { target ->
+        val targetId = target.id
+        if (targetId != null) {
+            ConfirmActionDialog(
+                title = stringResource(Res.string.rules_delete_confirm_title),
+                message = formatRuleTarget(target, uiState.titlesById),
+                confirmText = stringResource(Res.string.action_delete),
+                confirmColor = AccentRed,
+                onConfirm = { onDeleteRule(targetId) },
+                onDismiss = { pendingDeleteRule = null },
+            )
         }
     }
 }

@@ -10,6 +10,7 @@ interface PlatformHooks {
     fun openUrl(url: String)
 
     fun copyToClipboard(text: String)
+    fun shareText(fileName: String, mime: String, content: String)
     fun requestNotificationPermission()
     fun isIgnoringBatteryOptimizations(): Boolean?
     fun requestIgnoreBatteryOptimizations()

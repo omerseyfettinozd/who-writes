@@ -14,40 +14,40 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.whowrites.PlatformHooks
 import io.whowrites.model.ConnState
 import io.whowrites.model.NotificationKind
 import io.whowrites.model.QuietHours
 import io.whowrites.model.Timing
 import io.whowrites.shared.resources.Res
-import io.whowrites.shared.resources.action_close
-import io.whowrites.shared.resources.action_copy
 import io.whowrites.shared.resources.action_delete
 import io.whowrites.shared.resources.settings_about_title
 import io.whowrites.shared.resources.settings_autostart_android
@@ -55,6 +55,7 @@ import io.whowrites.shared.resources.settings_autostart_android_desc
 import io.whowrites.shared.resources.settings_autostart_desktop
 import io.whowrites.shared.resources.settings_background_desc
 import io.whowrites.shared.resources.settings_background_title
+import io.whowrites.shared.resources.settings_battery_disable
 import io.whowrites.shared.resources.settings_battery_exempt
 import io.whowrites.shared.resources.settings_battery_restricted
 import io.whowrites.shared.resources.settings_battery_title
@@ -70,7 +71,7 @@ import io.whowrites.shared.resources.settings_delete_all_message
 import io.whowrites.shared.resources.settings_delete_all_title
 import io.whowrites.shared.resources.settings_export_csv
 import io.whowrites.shared.resources.settings_export_json
-import io.whowrites.shared.resources.settings_export_ready
+import io.whowrites.shared.resources.settings_export_open_folder
 import io.whowrites.shared.resources.settings_export_saved
 import io.whowrites.shared.resources.settings_github
 import io.whowrites.shared.resources.settings_logout
@@ -104,15 +105,14 @@ import io.whowrites.ui.components.WwDangerButton
 import io.whowrites.ui.components.WwFilterChip
 import io.whowrites.ui.components.WwSecondaryButton
 import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentBlue
 import io.whowrites.ui.theme.AccentCyan
 import io.whowrites.ui.theme.AccentGreen
 import io.whowrites.ui.theme.AccentRed
 import io.whowrites.ui.theme.BgMain
-import io.whowrites.ui.theme.BgSurface
 import io.whowrites.ui.theme.Dimens
 import io.whowrites.ui.theme.TextMuted
 import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.util.fileFolderUri
 import io.whowrites.util.maskPhone
 import io.whowrites.viewmodel.RulesUiState
 import io.whowrites.viewmodel.SettingsUiState
@@ -127,6 +127,7 @@ fun SettingsScreen(
     rulesState: RulesUiState,
     platform: PlatformHooks,
     screenPadding: Dp,
+    settingsEnterToken: Int = 0,
     onSetDefaultDmMode: (String) -> Unit,
     onSetDefaultGroupMode: (String) -> Unit,
     onSetContactRulesApplyInGroups: (Boolean) -> Unit,
@@ -148,9 +149,38 @@ fun SettingsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Always open scrolled to the top (a restored scroll position from the nav back stack is dropped).
-    val listState = remember { LazyListState() }
-    LaunchedEffect(Unit) { listState.scrollToItem(0) }
+    // Scroll to the top whenever the user explicitly enters the Settings tab, while preserving
+    // scroll position across Android system-screen returns / Activity recreations.
+    val listState = rememberLazyListState()
+    var lastAppliedEnterToken by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(settingsEnterToken) {
+        if (settingsEnterToken != lastAppliedEnterToken) {
+            lastAppliedEnterToken = settingsEnterToken
+            listState.scrollToItem(0)
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(uiState.exportResult) {
+        val content = uiState.exportResult?.content ?: return@LaunchedEffect
+        val ext = if (uiState.exportFormat == "csv") "csv" else "json"
+        val mime = if (ext == "csv") "text/csv" else "text/plain"
+        platform.shareText(
+            fileName = "who-writes-export.$ext",
+            mime = mime,
+            content = content,
+        )
+        onClearFeedback()
+    }
 
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
@@ -321,16 +351,18 @@ fun SettingsScreen(
                         color = TextMuted,
                     )
                 } else {
-                    val ignoring = platform.isIgnoringBatteryOptimizations()
+                    val ignoring = remember(resumeTick) { platform.isIgnoringBatteryOptimizations() }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
                     ) {
                         Text(
                             text = stringResource(Res.string.settings_battery_title),
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         if (ignoring != null) {
@@ -345,13 +377,13 @@ fun SettingsScreen(
                                 color = if (ignoring) AccentGreen else AccentRed,
                             )
                         }
+                        if (ignoring != true) {
+                            WwSecondaryButton(
+                                text = stringResource(Res.string.settings_battery_disable),
+                                onClick = platform::requestIgnoreBatteryOptimizations,
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(Dimens.Space8))
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_battery_title),
-                        onClick = platform::requestIgnoreBatteryOptimizations,
-                        icon = Icons.Rounded.BatteryChargingFull,
-                    )
                     Spacer(modifier = Modifier.height(Dimens.Space12))
                     Text(
                         text = stringResource(Res.string.settings_autostart_android_desc),
@@ -422,6 +454,12 @@ fun SettingsScreen(
                         text = stringResource(Res.string.settings_export_saved, path),
                         style = MaterialTheme.typography.bodySmall,
                         color = AccentGreen,
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.Space8))
+                    WwSecondaryButton(
+                        text = stringResource(Res.string.settings_export_open_folder),
+                        onClick = { platform.openUrl(fileFolderUri(path)) },
+                        icon = Icons.Rounded.FolderOpen,
                     )
                 }
 
@@ -496,52 +534,6 @@ fun SettingsScreen(
             confirmColor = AccentRed,
             onConfirm = onDeleteAllHistory,
             onDismiss = { showDeleteAllDialog = false },
-        )
-    }
-
-    val exportContent = uiState.exportResult?.content
-    if (exportContent != null) {
-        AlertDialog(
-            onDismissRequest = onClearFeedback,
-            containerColor = BgSurface,
-            title = {
-                Text(
-                    text = stringResource(Res.string.settings_export_ready),
-                    color = TextPrimary,
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    Text(
-                        text = exportContent.take(4000),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        platform.copyToClipboard(exportContent)
-                        onClearFeedback()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(Res.string.action_copy),
-                        color = AccentBlue,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onClearFeedback) {
-                    Text(text = stringResource(Res.string.action_close), color = TextMuted)
-                }
-            },
         )
     }
 }

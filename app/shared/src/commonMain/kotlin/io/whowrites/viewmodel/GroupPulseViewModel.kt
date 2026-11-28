@@ -4,11 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
+import io.whowrites.model.ChatSummary
 import io.whowrites.model.GroupPulse
-import io.whowrites.model.MemberStat
 import io.whowrites.model.Session
 import io.whowrites.util.systemNowMs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 
 data class GroupPulseUiState(
     val groupId: String = "",
+    val groupSummary: ChatSummary? = null,
     val pulse: GroupPulse? = null,
     val sessions: List<Session> = emptyList(),
     val nextBefore: Long? = null,
@@ -35,15 +37,17 @@ data class GroupPulseUiState(
         get() = pulse?.members?.count { !it.mode.isNullOrBlank() } ?: 0
 }
 
-/** "Grup Nabzı" (DESIGN v2.1 §E): `groups.pulse` + paged group history + rule editing. */
+/** "Grup Nabzı" (DESIGN v2.1 §E): `groups.pulse` + `chats.get` + paged group history + rule editing. */
 class GroupPulseViewModel(
     private val api: CoreApi,
     private val clock: () -> Long = ::systemNowMs,
+    ruleEditor: RuleEditor? = null,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
-    private val rules = RuleEditor(api)
+    val rules: RuleEditor = ruleEditor ?: RuleEditor(api = api, scope = vmScope)
+    val rulesState: StateFlow<RuleStoreState> = rules.state
 
     private val _uiState = MutableStateFlow(GroupPulseUiState(nowMs = clock()))
     val uiState: StateFlow<GroupPulseUiState> = _uiState.asStateFlow()
@@ -58,26 +62,53 @@ class GroupPulseViewModel(
                 if (event is CoreEvent.SessionUpsert) handleSessionUpsert(event.session)
             }
         }
+        vmScope.launch {
+            rules.state.collect { store ->
+                syncFromRuleStore(store)
+            }
+        }
     }
 
-    fun load(groupId: String) {
+    fun load(groupId: String, summary: ChatSummary? = null) {
         if (groupId.isBlank()) return
         loadJob?.cancel()
         loadJob = vmScope.launch {
             _uiState.update {
                 if (it.groupId == groupId) {
-                    it.copy(isLoading = true, error = null)
+                    it.copy(
+                        groupSummary = summary ?: it.groupSummary,
+                        isLoading = true,
+                        error = null,
+                    )
                 } else {
-                    GroupPulseUiState(groupId = groupId, isLoading = true, nowMs = clock())
+                    GroupPulseUiState(
+                        groupId = groupId,
+                        groupSummary = summary,
+                        isLoading = true,
+                        nowMs = clock(),
+                    )
                 }
             }
             try {
                 val pulse = api.groupsPulse(groupId)
+                val freshGroup = runCatching { api.chatsGet(groupId) }.getOrNull()
+                rules.refresh(throwOnError = false, refreshSettings = true)
                 val history = api.sessionsList(chatId = groupId, limit = PAGE_SIZE)
+
+                val mergedGroup = freshGroup?.let {
+                    it.copy(memberCount = it.memberCount ?: pulse.group.memberCount)
+                } ?: pulse.group
+                val syncedPulse = applyRuleStoreToPulse(
+                    pulse = pulse.copy(group = mergedGroup),
+                    groupId = groupId,
+                    store = rules.state.value,
+                )
+
                 _uiState.update {
                     it.copy(
                         groupId = groupId,
-                        pulse = pulse,
+                        groupSummary = syncedPulse.group,
+                        pulse = syncedPulse,
                         sessions = history.items.sortedByDescending { s -> s.startedAt },
                         nextBefore = history.nextBefore,
                         nextBeforeId = history.nextBeforeId,
@@ -96,7 +127,7 @@ class GroupPulseViewModel(
     }
 
     fun reload() {
-        load(_uiState.value.groupId)
+        load(_uiState.value.groupId, _uiState.value.groupSummary)
     }
 
     fun loadMoreSessions() {
@@ -131,38 +162,16 @@ class GroupPulseViewModel(
     fun setGroupMode(mode: String) {
         val groupId = _uiState.value.groupId
         if (groupId.isBlank()) return
-        vmScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null) }
-            try {
-                val saved = rules.setMode(groupId = groupId, contactId = "", mode = mode)
-                _uiState.update { state ->
-                    state.copy(
-                        pulse = state.pulse?.let { p -> p.copy(group = p.group.copy(mode = saved.mode)) },
-                        isSaving = false,
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isSaving = false, error = e.message ?: "rules.set failed") }
-            }
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.setMode(groupId = groupId, contactId = "", mode = mode)
         }
     }
 
     fun clearGroupRule() {
         val groupId = _uiState.value.groupId
         if (groupId.isBlank()) return
-        vmScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null) }
-            try {
-                rules.clear(groupId = groupId, contactId = "")
-                _uiState.update { state ->
-                    state.copy(
-                        pulse = state.pulse?.let { p -> p.copy(group = p.group.copy(mode = null)) },
-                        isSaving = false,
-                    )
-                }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isSaving = false, error = e.message ?: "rules.delete failed") }
-            }
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.clear(groupId = groupId, contactId = "")
         }
     }
 
@@ -170,30 +179,16 @@ class GroupPulseViewModel(
     fun setParticipantMode(memberId: String, mode: String) {
         val groupId = _uiState.value.groupId
         if (groupId.isBlank()) return
-        vmScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null) }
-            try {
-                val saved = rules.setMode(groupId = groupId, contactId = memberId, mode = mode)
-                patchMember(memberId) { it.copy(mode = saved.mode) }
-                _uiState.update { it.copy(isSaving = false) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isSaving = false, error = e.message ?: "rules.set failed") }
-            }
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.setMode(groupId = groupId, contactId = memberId, mode = mode)
         }
     }
 
     fun clearParticipantRule(memberId: String) {
         val groupId = _uiState.value.groupId
         if (groupId.isBlank()) return
-        vmScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null) }
-            try {
-                rules.clear(groupId = groupId, contactId = memberId)
-                patchMember(memberId) { it.copy(mode = null) }
-                _uiState.update { it.copy(isSaving = false) }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isSaving = false, error = e.message ?: "rules.delete failed") }
-            }
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.clear(groupId = groupId, contactId = memberId)
         }
     }
 
@@ -209,16 +204,48 @@ class GroupPulseViewModel(
         }
     }
 
-    private fun patchMember(memberId: String, transform: (MemberStat) -> MemberStat) {
+    private fun syncFromRuleStore(store: RuleStoreState) {
+        val groupId = _uiState.value.groupId
+        if (groupId.isBlank()) return
         _uiState.update { state ->
-            val pulse = state.pulse ?: return@update state
+            val nextPulse = state.pulse?.let { applyRuleStoreToPulse(it, groupId, store) }
+            val nextSummary = nextPulse?.group ?: state.groupSummary?.let { summary ->
+                val groupKey = RuleKey(groupId = groupId, contactId = "")
+                val override = store.isLoaded || groupKey in store.pendingKeys || groupKey in store.rulesByKey
+                if (override) summary.copy(mode = store.rulesByKey[groupKey]?.mode) else summary
+            }
             state.copy(
-                pulse = pulse.copy(
-                    members = pulse.members.map { if (it.id == memberId) transform(it) else it },
-                    leaders = pulse.leaders.map { if (it.id == memberId) transform(it) else it },
-                ),
+                pulse = nextPulse,
+                groupSummary = nextSummary,
+                error = store.error ?: state.error,
             )
         }
+    }
+
+    private fun applyRuleStoreToPulse(
+        pulse: GroupPulse,
+        groupId: String,
+        store: RuleStoreState,
+    ): GroupPulse {
+        val groupKey = RuleKey(groupId = groupId, contactId = "")
+        val overrideGroup = store.isLoaded || groupKey in store.pendingKeys || groupKey in store.rulesByKey
+        val nextGroup = if (overrideGroup) {
+            pulse.group.copy(mode = store.rulesByKey[groupKey]?.mode)
+        } else {
+            pulse.group
+        }
+
+        fun resolveMemberMode(memberId: String, fallback: String?): String? {
+            val key = RuleKey(groupId = groupId, contactId = memberId)
+            val override = store.isLoaded || key in store.pendingKeys || key in store.rulesByKey
+            return if (override) store.rulesByKey[key]?.mode else fallback
+        }
+
+        return pulse.copy(
+            group = nextGroup,
+            members = pulse.members.map { it.copy(mode = resolveMemberMode(it.id, it.mode)) },
+            leaders = pulse.leaders.map { it.copy(mode = resolveMemberMode(it.id, it.mode)) },
+        )
     }
 
     private fun handleSessionUpsert(session: Session) {
@@ -247,7 +274,8 @@ class GroupPulseViewModel(
             val groupId = _uiState.value.groupId
             if (groupId.isBlank()) return@launch
             runCatching { api.groupsPulse(groupId) }.onSuccess { pulse ->
-                _uiState.update { it.copy(pulse = pulse) }
+                val synced = applyRuleStoreToPulse(pulse, groupId, rules.state.value)
+                _uiState.update { it.copy(pulse = synced, groupSummary = synced.group) }
             }
         }
     }

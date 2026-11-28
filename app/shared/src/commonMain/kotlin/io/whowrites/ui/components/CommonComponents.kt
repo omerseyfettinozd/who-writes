@@ -95,6 +95,7 @@ fun EmptyStateView(
     subtitle: String,
     modifier: Modifier = Modifier,
     iconTint: Color = AccentCyan,
+    action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -131,6 +132,10 @@ fun EmptyStateView(
             color = TextMuted,
             textAlign = TextAlign.Center,
         )
+        if (action != null) {
+            Spacer(modifier = Modifier.height(Dimens.Space12))
+            action()
+        }
     }
 }
 

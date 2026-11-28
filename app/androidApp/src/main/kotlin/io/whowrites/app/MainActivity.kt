@@ -13,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.whowrites.App
 import io.whowrites.app.core.CoreHost
-import io.whowrites.app.core.EmbeddedCoreClient
 import io.whowrites.app.service.CoreService
 
 class MainActivity : ComponentActivity() {
@@ -31,13 +30,14 @@ class MainActivity : ComponentActivity() {
 
         CoreHost.ensureStarted(this)
         CoreService.start(this)
-        pendingDeepLink = deepLinkOf(intent)
+        if (savedInstanceState == null) {
+            pendingDeepLink = deepLinkOf(intent)
+        }
 
         setContent {
-            val client = remember { EmbeddedCoreClient() }
-            val hooks = remember { AndroidPlatformHooks(this) }
+            val hooks = remember(this) { AndroidPlatformHooks(this) }
             App(
-                client = client,
+                client = CoreHost.uiClient,
                 platform = hooks,
                 pendingDeepLink = pendingDeepLink,
                 onDeepLinkConsumed = { pendingDeepLink = null },

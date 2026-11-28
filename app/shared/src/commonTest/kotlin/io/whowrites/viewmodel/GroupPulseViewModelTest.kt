@@ -144,4 +144,26 @@ class GroupPulseViewModelTest {
         runCurrent()
         assertNull(vm.uiState.value.pulse?.group?.mode)
     }
+
+    @Test
+    fun loadRefreshesGroupSummaryViaChatsGet() = runTest {
+        val fake = FakeCoreClient().also { it.install() }
+        val freshGroup = ChatSummary(
+            id = groupId,
+            isGroup = true,
+            title = "Aile Güncel",
+            subtitle = "5 üye",
+            memberCount = 5,
+        )
+        fake.onCall("chats.get") {
+            json.encodeToJsonElement(ChatSummary.serializer(), freshGroup)
+        }
+        val vm = GroupPulseViewModel(api = CoreApi(fake), scope = backgroundScope)
+
+        vm.load(groupId)
+        runCurrent()
+
+        assertEquals("Aile Güncel", vm.uiState.value.pulse?.group?.title)
+        assertEquals(5, vm.uiState.value.pulse?.group?.memberCount)
+    }
 }

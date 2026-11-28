@@ -27,8 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -52,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +99,7 @@ import io.whowrites.shared.resources.feed_pause_sheet_desc
 import io.whowrites.shared.resources.feed_pause_sheet_title
 import io.whowrites.shared.resources.group_typing_now
 import io.whowrites.shared.resources.mode_reset_default
+import io.whowrites.shared.resources.privacy_open_whatsapp
 import io.whowrites.shared.resources.rules_pause_1h
 import io.whowrites.shared.resources.rules_pause_30m
 import io.whowrites.shared.resources.rules_pause_8h
@@ -123,6 +126,7 @@ import io.whowrites.util.formatChatTime
 import io.whowrites.util.formatDuration
 import io.whowrites.util.formatRemainingPause
 import io.whowrites.util.senderDisplayName
+import io.whowrites.viewmodel.ResolvedRuleMode
 import org.jetbrains.compose.resources.stringResource
 
 private val ALL_MODES = listOf(RuleMode.ALL, RuleMode.GHOST, RuleMode.LOG, RuleMode.OFF)
@@ -135,14 +139,95 @@ private fun stateColor(state: String?): Color = when (state) {
 }
 
 /**
+ * Shared quick-rule menu body used by both Chats (`ChatCard`) and Feed (`SessionCard`).
+ */
+@Composable
+fun ColumnScope.RuleQuickMenuItems(
+    resolved: ResolvedRuleMode,
+    isGroupChat: Boolean,
+    onDismiss: () -> Unit,
+    onSetMode: (String) -> Unit,
+    onClearMode: () -> Unit,
+    onToggleVip: (() -> Unit)? = null,
+) {
+    if (!resolved.hasOwnRule) {
+        Text(
+            text = modeSourceNote(resolved.source),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+            modifier = Modifier.padding(horizontal = Dimens.Space12, vertical = Dimens.Space4),
+        )
+    }
+    ALL_MODES.forEach { m ->
+        val current = resolved.selectedMode == m
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = ruleModeLabel(m),
+                    color = if (current) AccentCyan else TextPrimary,
+                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = if (current) Icons.Rounded.Check else Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = if (current) AccentCyan else TextMuted,
+                    modifier = Modifier.size(Dimens.IconInline),
+                )
+            },
+            onClick = {
+                onDismiss()
+                onSetMode(m)
+            },
+        )
+    }
+    if (resolved.hasOwnRule) {
+        DropdownMenuItem(
+            text = { Text(text = stringResource(Res.string.mode_reset_default), color = TextMuted) },
+            onClick = {
+                onDismiss()
+                onClearMode()
+            },
+        )
+    }
+    if (!isGroupChat && onToggleVip != null) {
+        HorizontalDivider(color = StrokeSubtle)
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = stringResource(
+                        if (resolved.vip) Res.string.chat_menu_vip_off else Res.string.chat_menu_vip_on,
+                    ),
+                    color = AccentAmber,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = if (resolved.vip) Icons.Rounded.StarBorder else Icons.Rounded.Star,
+                    contentDescription = null,
+                    tint = AccentAmber,
+                    modifier = Modifier.size(Dimens.IconInline),
+                )
+            },
+            onClick = {
+                onDismiss()
+                onToggleVip()
+            },
+        )
+    }
+}
+
+/**
  * Notification-Recorder style conversation card (DESIGN v2.1 §C): avatar, title + time, last
  * activity line in the state colour, coloured non-zero counters and the rule mode pill.
- * Long-press / right-click opens a quick mode menu.
+ * Long-press / right-click opens a quick mode menu fed by [resolved].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatCard(
     chat: ChatSummary,
+    resolved: ResolvedRuleMode,
     nowMs: Long,
     selected: Boolean,
     isEnglish: Boolean,
@@ -205,7 +290,8 @@ fun ChatCard(
         part(audioText, AccentPurple)
     }
     val hasCounters = counters.text.isNotEmpty()
-    val mode = chat.mode?.takeIf { it.isNotBlank() }
+    val mode = if (resolved.hasOwnRule) resolved.selectedMode else chat.mode?.takeIf { it.isNotBlank() }
+    val isVip = if (resolved.hasOwnRule) resolved.vip else chat.vip
 
     Box(modifier = modifier.fillMaxWidth()) {
         Surface(
@@ -266,7 +352,7 @@ fun ChatCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
-                            if (chat.vip) {
+                            if (isVip) {
                                 Icon(
                                     imageVector = Icons.Rounded.Star,
                                     contentDescription = stringResource(Res.string.contact_vip_cd),
@@ -275,9 +361,9 @@ fun ChatCard(
                                 )
                             }
                         }
-                        if (hasActivity) {
+                        if (lastAt != null && lastAt > 0L) {
                             Text(
-                                text = formatChatTime(lastAt!!, nowMs, isEnglish = isEnglish),
+                                text = formatChatTime(lastAt, nowMs, isEnglish = isEnglish),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted,
                                 maxLines = 1,
@@ -334,64 +420,14 @@ fun ChatCard(
             onDismissRequest = { menuExpanded = false },
             containerColor = BgSurface,
         ) {
-            ALL_MODES.forEach { m ->
-                val current = mode == m
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = ruleModeLabel(m),
-                            color = if (current) AccentCyan else TextPrimary,
-                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (current) Icons.Rounded.Check else Icons.Rounded.Tune,
-                            contentDescription = null,
-                            tint = if (current) AccentCyan else TextMuted,
-                            modifier = Modifier.size(Dimens.IconInline),
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onSetMode(m)
-                    },
-                )
-            }
-            if (mode != null) {
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(Res.string.mode_reset_default), color = TextMuted) },
-                    onClick = {
-                        menuExpanded = false
-                        onClearMode()
-                    },
-                )
-            }
-            if (!chat.isGroup) {
-                HorizontalDivider(color = StrokeSubtle)
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(
-                                if (chat.vip) Res.string.chat_menu_vip_off else Res.string.chat_menu_vip_on,
-                            ),
-                            color = AccentAmber,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (chat.vip) Icons.Rounded.StarBorder else Icons.Rounded.Star,
-                            contentDescription = null,
-                            tint = AccentAmber,
-                            modifier = Modifier.size(Dimens.IconInline),
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onToggleVip()
-                    },
-                )
-            }
+            RuleQuickMenuItems(
+                resolved = resolved,
+                isGroupChat = chat.isGroup,
+                onDismiss = { menuExpanded = false },
+                onSetMode = onSetMode,
+                onClearMode = onClearMode,
+                onToggleVip = if (!chat.isGroup) onToggleVip else null,
+            )
         }
     }
 }
@@ -492,8 +528,10 @@ fun ChatDetailTopBar(
             if (onOpenWhatsApp != null) {
                 IconButton(onClick = onOpenWhatsApp) {
                     Icon(
-                        imageVector = Icons.Rounded.Chat,
-                        contentDescription = stringResource(Res.string.detail_open_whatsapp),
+                        imageVector = Icons.AutoMirrored.Rounded.Chat,
+                        contentDescription = stringResource(
+                            if (isGroup) Res.string.privacy_open_whatsapp else Res.string.detail_open_whatsapp,
+                        ),
                         tint = AccentGreen,
                     )
                 }
@@ -523,33 +561,32 @@ fun ModeCard(
     SettingsCard(
         title = title,
         modifier = modifier,
-        headerTrailing = if (hasRule) {
-            {
-                TextButton(onClick = onReset, enabled = !saving) {
-                    Text(
-                        text = stringResource(Res.string.mode_reset_default),
-                        color = AccentCyan,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+        headerTrailing = {
+            TextButton(
+                onClick = onReset,
+                enabled = hasRule,
+                modifier = Modifier.alpha(if (hasRule) 1f else 0f),
+            ) {
+                Text(
+                    text = stringResource(Res.string.mode_reset_default),
+                    color = AccentCyan,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-        } else {
-            null
         },
     ) {
-        if (!hasRule) {
-            Text(
-                text = defaultNote,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-            )
-            Spacer(modifier = Modifier.height(Dimens.Space6))
-        }
+        Text(
+            text = defaultNote,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+            modifier = Modifier.alpha(if (!hasRule) 1f else 0f),
+        )
+        Spacer(modifier = Modifier.height(Dimens.Space6))
         SegmentedSelector(
             options = ALL_MODES,
             selected = selectedMode,
             labelOf = { shortLabels[it] ?: it },
-            onSelect = { if (!saving) onSelect(it) },
+            onSelect = onSelect,
         )
         Spacer(modifier = Modifier.height(Dimens.Space8))
         Text(
@@ -670,22 +707,34 @@ fun ActivityHeatmap(
 ) {
     val cells = List(7) { d -> List(24) { h -> grid.getOrNull(d)?.getOrNull(h)?.coerceAtLeast(0) ?: 0 } }
     val maxValue = cells.maxOf { row -> row.maxOrNull() ?: 0 }
-    val labelWidth = 28.dp
+    val labelWidth = 30.dp
+    val rowSpacing = Dimens.Space4
     val gap = 2.dp
+    val minRowHeight = with(LocalDensity.current) { 14.sp.toDp() }.coerceAtLeast(16.dp)
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val cell = ((maxWidth - labelWidth - gap * 23) / 24).coerceIn(4.dp, 10.dp)
+        val cell = ((maxWidth - labelWidth - rowSpacing - gap * 23) / 24).coerceIn(4.dp, 10.dp)
+        val rowHeight = maxOf(cell, minRowHeight)
+        val gridHeight = rowHeight * 7 + gap * 6
+        val gridWidth = cell * 24 + gap * 23
+
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space4)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space4)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(rowSpacing)) {
                 Column(
                     modifier = Modifier.width(labelWidth),
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     dayLabels.take(7).forEach { label ->
-                        Box(modifier = Modifier.height(cell), contentAlignment = Alignment.CenterStart) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeight),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
                             Text(
                                 text = label,
-                                fontSize = 8.sp,
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
                                 color = TextMuted,
                                 maxLines = 1,
                                 softWrap = false,
@@ -693,12 +742,14 @@ fun ActivityHeatmap(
                         }
                     }
                 }
-                val gridHeight = cell * 7 + gap * 6
-                Canvas(modifier = Modifier.width(cell * 24 + gap * 23).height(gridHeight)) {
+                Canvas(modifier = Modifier.width(gridWidth).height(gridHeight)) {
                     val cellPx = cell.toPx()
+                    val rowHeightPx = rowHeight.toPx()
                     val gapPx = gap.toPx()
+                    val verticalCenterOffset = (rowHeightPx - cellPx) / 2f
                     val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                     for (d in 0 until 7) {
+                        val cellTop = d * (rowHeightPx + gapPx) + verticalCenterOffset
                         for (h in 0 until 24) {
                             val v = cells[d][h]
                             val color = if (v <= 0 || maxValue <= 0) {
@@ -708,7 +759,7 @@ fun ActivityHeatmap(
                             }
                             drawRoundRect(
                                 color = color,
-                                topLeft = Offset(h * (cellPx + gapPx), d * (cellPx + gapPx)),
+                                topLeft = Offset(h * (cellPx + gapPx), cellTop),
                                 size = Size(cellPx, cellPx),
                                 cornerRadius = radius,
                             )
@@ -716,9 +767,9 @@ fun ActivityHeatmap(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space4)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(rowSpacing)) {
                 Spacer(modifier = Modifier.width(labelWidth))
-                Box(modifier = Modifier.width(cell * 24 + gap * 23)) {
+                Box(modifier = Modifier.width(gridWidth)) {
                     listOf(0, 6, 12, 18).forEach { hour ->
                         Text(
                             text = hour.toString(),

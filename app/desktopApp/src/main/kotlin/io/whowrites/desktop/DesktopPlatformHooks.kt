@@ -25,6 +25,7 @@ class DesktopPlatformHooks(
     override val appVersion: String = resolveAppVersion(),
     private val osName: String = System.getProperty("os.name").orEmpty(),
     private val desktopBrowserOpener: (URI) -> Boolean = ::openViaAwtDesktop,
+    private val desktopFileOpener: (File) -> Boolean = ::openFileViaAwtDesktop,
     private val commandLauncher: (List<String>) -> Boolean = ::launchDetachedCommand,
     private val clipboardWriter: (String) -> Unit = ::writeAwtClipboard,
     private val daemonProcessFinder: () -> DaemonProcessInfo? = ::findRunningDaemonProcess,
@@ -36,6 +37,20 @@ class DesktopPlatformHooks(
 
     override fun openUrl(url: String) {
         val uri = runCatching { URI(url) }.getOrNull() ?: return
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            val file = runCatching { File(uri) }.getOrNull()
+            if (file != null && runCatching { desktopFileOpener(file) }.getOrDefault(false)) {
+                return
+            }
+            val target = file?.absolutePath ?: url
+            val lowerOs = osName.lowercase()
+            when {
+                lowerOs.contains("linux") -> runCatching { commandLauncher(listOf("xdg-open", target)) }
+                lowerOs.contains("win") -> runCatching { commandLauncher(listOf("explorer.exe", target)) }
+            }
+            return
+        }
+
         val opened = runCatching { desktopBrowserOpener(uri) }.getOrDefault(false)
         if (opened) return
 
@@ -52,6 +67,10 @@ class DesktopPlatformHooks(
 
     override fun copyToClipboard(text: String) {
         runCatching { clipboardWriter(text) }
+    }
+
+    override fun shareText(fileName: String, mime: String, content: String) {
+        copyToClipboard(content)
     }
 
     override fun requestNotificationPermission() = Unit
@@ -87,7 +106,7 @@ class DesktopPlatformHooks(
 
     companion object {
         const val WHATSAPP_WEB_URL = "https://web.whatsapp.com"
-        const val DEFAULT_APP_VERSION = "2.0.0"
+        const val DEFAULT_APP_VERSION = "2.1.0"
 
         fun resolveAppVersion(): String {
             System.getProperty("whowrites.version")?.takeIf { it.isNotBlank() }?.let { return it }
@@ -103,6 +122,14 @@ class DesktopPlatformHooks(
             val desktop = Desktop.getDesktop()
             if (!desktop.isSupported(Desktop.Action.BROWSE)) return false
             desktop.browse(uri)
+            return true
+        }
+
+        private fun openFileViaAwtDesktop(file: File): Boolean {
+            if (!Desktop.isDesktopSupported()) return false
+            val desktop = Desktop.getDesktop()
+            if (!desktop.isSupported(Desktop.Action.OPEN)) return false
+            desktop.open(file)
             return true
         }
 

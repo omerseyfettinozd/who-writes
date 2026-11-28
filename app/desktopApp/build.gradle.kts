@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-val appVersion = "2.0.0"
+val appVersion = "2.1.0"
 
 kotlin {
     jvmToolchain(21)

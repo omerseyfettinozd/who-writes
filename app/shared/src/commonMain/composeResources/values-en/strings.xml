@@ -38,6 +38,9 @@
     <string name="search_placeholder">Search contact or group…</string>
     <string name="empty_feed_title">Nobody has typed yet</string>
     <string name="empty_feed_subtitle">When someone starts typing to you, it will appear here.</string>
+    <string name="empty_feed_filtered_title">No results</string>
+    <string name="empty_feed_filtered_subtitle">Change the filter or search</string>
+    <string name="empty_feed_clear_filters">Clear filter</string>
     <string name="error_core_connection">Could not connect to core</string>
 
     <!-- Feed -->
@@ -167,6 +170,7 @@
     <string name="rules_list_desc">Custom rules for contacts, groups, and group participants.</string>
     <string name="rules_list_empty">No custom rules</string>
     <string name="rules_delete_cd">Delete rule</string>
+    <string name="rules_delete_confirm_title">Delete rule?</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
@@ -193,9 +197,10 @@
 
     <string name="settings_background_title">Background</string>
     <string name="settings_background_desc">Keep detection running when the app is closed.</string>
-    <string name="settings_battery_title">Disable battery optimization</string>
-    <string name="settings_battery_exempt">Exempt</string>
+    <string name="settings_battery_title">Battery optimization</string>
+    <string name="settings_battery_exempt">Unrestricted</string>
     <string name="settings_battery_restricted">Restricted</string>
+    <string name="settings_battery_disable">Disable</string>
     <string name="settings_autostart_android">Autostart</string>
     <string name="settings_autostart_android_desc">Open manufacturer battery and autostart settings.</string>
     <string name="settings_autostart_desktop">Launch on startup</string>
@@ -210,6 +215,7 @@
     <string name="settings_export_json">Export (JSON)</string>
     <string name="settings_export_csv">Export (CSV)</string>
     <string name="settings_export_saved">Exported to: %1$s</string>
+    <string name="settings_export_open_folder">Open folder</string>
     <string name="settings_export_ready">Export ready</string>
     <string name="settings_delete_all">Delete all history</string>
     <string name="settings_delete_all_title">Delete all history</string>
@@ -267,6 +273,7 @@
     <string name="mode_desc_off">Nothing is recorded</string>
     <string name="mode_default_in_use">Using the default</string>
     <string name="mode_group_setting_in_use">Using the group setting</string>
+    <string name="mode_contact_setting_in_use">Using the contact rule</string>
     <string name="mode_reset_default">Reset to default</string>
     <string name="chats_title">Chats</string>
     <string name="chats_summary">%1$d people · %2$d groups typed</string>
@@ -303,6 +310,7 @@
     <string name="group_mode_title">Group notification mode</string>
     <string name="group_member_rules">Member rules: %1$d</string>
     <string name="group_leaders_title">Most typed &amp; deleted</string>
+    <string name="group_leaders_empty">No one has typed and deleted in this group yet</string>
     <string name="group_all_members">All members</string>
     <string name="group_heatmap_title">Group hourly heatmap</string>
     <string name="group_busiest">Busiest: %1$s %2$s</string>

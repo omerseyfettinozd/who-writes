@@ -2,51 +2,474 @@ package io.whowrites.viewmodel
 
 import io.whowrites.core.CoreApi
 import io.whowrites.model.Rule
-import io.whowrites.model.RuleMode
+import io.whowrites.model.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+data class RuleKey(
+    val groupId: String = "",
+    val contactId: String = "",
+)
+
+enum class ModeSource {
+    OWN_RULE,
+    GROUP_RULE,
+    CONTACT_RULE,
+    DEFAULT_DM,
+    DEFAULT_GROUP,
+}
+
+data class ResolvedRuleMode(
+    val selectedMode: String,
+    val hasOwnRule: Boolean,
+    val source: ModeSource,
+    val vip: Boolean,
+    val rule: Rule?,
+)
+
+data class RuleStoreState(
+    val rulesByKey: Map<RuleKey, Rule> = emptyMap(),
+    val settings: Settings = Settings(),
+    val pendingKeys: Set<RuleKey> = emptySet(),
+    val isLoaded: Boolean = false,
+    val error: String? = null,
+) {
+    val rules: List<Rule>
+        get() = rulesByKey.values.toList()
+
+    fun resolve(
+        groupId: String = "",
+        contactId: String = "",
+        isGroupChat: Boolean = groupId.isNotBlank(),
+    ): ResolvedRuleMode = RuleEditor.resolve(
+        rulesByKey = rulesByKey,
+        settings = settings,
+        groupId = groupId,
+        contactId = contactId,
+        isGroupChat = isGroupChat,
+    )
+}
 
 /**
- * Shared read-modify-write helper for notification rules (contact / group / participant targets).
- * `rules.set` is keyed by `(groupId, contactId)`; the existing rule id is reused when present.
+ * Single shared source of truth for notification rules and default mode resolution.
+ *
+ * Updates apply optimistically and carry a per-target sequence number so out-of-order RPC
+ * responses never overwrite a newer edit; failed mutations roll back to the last confirmed
+ * server state only if no newer edit has superseded them.
  */
-class RuleEditor(private val api: CoreApi) {
+class RuleEditor(
+    private val api: CoreApi,
+    private val scope: CoroutineScope? = null,
+) {
+    private val _state = MutableStateFlow(RuleStoreState())
+    val state: StateFlow<RuleStoreState> = _state.asStateFlow()
 
-    suspend fun find(groupId: String, contactId: String): Rule? =
-        api.rulesList().items.firstOrNull { it.groupId == groupId && it.contactId == contactId }
+    private val latestSeqByKey = mutableMapOf<RuleKey, Long>()
+    private val confirmedSeqByKey = mutableMapOf<RuleKey, Long>()
+    private val confirmedByKey = mutableMapOf<RuleKey, Rule?>()
+    private val inflightCountByKey = mutableMapOf<RuleKey, Int>()
+    private val refreshMutex = Mutex()
 
-    suspend fun setMode(groupId: String, contactId: String, mode: String): Rule {
-        val existing = find(groupId, contactId)
-        return api.rulesSet(
-            Rule(
-                id = existing?.id,
-                groupId = groupId,
-                contactId = contactId,
-                mode = mode,
-                vip = existing?.vip ?: false,
-            ),
-        )
+    fun updateSettings(settings: Settings) {
+        _state.update { it.copy(settings = settings) }
     }
 
-    suspend fun setVip(groupId: String, contactId: String, vip: Boolean, isGroupChat: Boolean): Rule {
-        val existing = find(groupId, contactId)
-        val mode = existing?.mode ?: runCatching {
-            val s = api.settingsGet()
-            if (isGroupChat) s.defaultGroupMode else s.defaultDmMode
-        }.getOrDefault(if (isGroupChat) RuleMode.GHOST else RuleMode.ALL)
-        return api.rulesSet(
-            Rule(
-                id = existing?.id,
-                groupId = groupId,
-                contactId = contactId,
-                mode = mode,
-                vip = vip,
-            ),
-        )
+    fun clearError() {
+        _state.update { it.copy(error = null) }
     }
 
-    /** Deletes the rule for the target, returning true when one existed. */
+    suspend fun refreshIfNeeded() {
+        if (!_state.value.isLoaded) {
+            refresh(throwOnError = false)
+        }
+    }
+
+    suspend fun refresh(throwOnError: Boolean = false, refreshSettings: Boolean = true) {
+        refreshMutex.withLock {
+            val startSeqs = latestSeqByKey.toMap()
+            val fetchedRules = if (throwOnError) {
+                api.rulesList().items
+            } else {
+                runCatching { api.rulesList().items }.getOrNull()
+            }
+            val fetchedSettings = if (!refreshSettings) {
+                null
+            } else if (throwOnError) {
+                api.settingsGet()
+            } else {
+                runCatching { api.settingsGet() }.getOrNull()
+            }
+            if (fetchedRules == null && fetchedSettings == null) return
+
+            _state.update { current ->
+                val nextMap = HashMap<RuleKey, Rule>()
+                if (fetchedRules != null) {
+                    val serverByKey = fetchedRules.associateBy { RuleKey(it.groupId, it.contactId) }
+                    val allKeys = (serverByKey.keys + current.rulesByKey.keys + confirmedByKey.keys).toSet()
+                    for (k in allKeys) {
+                        val startSeq = startSeqs[k] ?: 0L
+                        val currentSeq = latestSeqByKey[k] ?: 0L
+                        val isPending = k in current.pendingKeys || currentSeq != startSeq
+                        if (isPending) {
+                            current.rulesByKey[k]?.let { nextMap[k] = it }
+                        } else {
+                            val serverRule = serverByKey[k]
+                            confirmedByKey[k] = serverRule
+                            if (serverRule != null) nextMap[k] = serverRule
+                        }
+                    }
+                } else {
+                    nextMap.putAll(current.rulesByKey)
+                }
+                current.copy(
+                    rulesByKey = nextMap,
+                    settings = fetchedSettings ?: current.settings,
+                    isLoaded = current.isLoaded || fetchedRules != null,
+                    error = if (throwOnError) null else current.error,
+                )
+            }
+        }
+    }
+
+    /**
+     * Optimistically sets [mode] for `(groupId, contactId)` preserving any existing `vip` flag
+     * and persists via `rules.set`. Only the latest edit per target is applied on completion.
+     */
+    suspend fun setMode(
+        groupId: String,
+        contactId: String,
+        mode: String,
+    ): Rule? {
+        val key = RuleKey(groupId = groupId, contactId = contactId)
+        val currentState = _state.value
+        val currentRule = currentState.rulesByKey[key]
+        if (key !in confirmedByKey) {
+            confirmedByKey[key] = currentRule
+        }
+        val optimistic = Rule(
+            id = currentRule?.id ?: confirmedByKey[key]?.id,
+            groupId = groupId,
+            contactId = contactId,
+            mode = mode,
+            vip = currentRule?.vip ?: false,
+        )
+        return commitRuleUpdate(key, optimistic)
+    }
+
+    /**
+     * Optimistically updates `vip` for `(groupId, contactId)`. When no rule exists yet, uses the
+     * resolved fallback mode (`defaultDmMode` or `defaultGroupMode`) so existing mode defaults hold.
+     */
+    suspend fun setVip(
+        groupId: String,
+        contactId: String,
+        vip: Boolean,
+        isGroupChat: Boolean = groupId.isNotBlank(),
+    ): Rule? {
+        val key = RuleKey(groupId = groupId, contactId = contactId)
+        val currentState = _state.value
+        val currentRule = currentState.rulesByKey[key]
+        if (key !in confirmedByKey) {
+            confirmedByKey[key] = currentRule
+        }
+        val mode = currentRule?.mode
+            ?: currentState.resolve(groupId = groupId, contactId = contactId, isGroupChat = isGroupChat).selectedMode
+        val optimistic = Rule(
+            id = currentRule?.id ?: confirmedByKey[key]?.id,
+            groupId = groupId,
+            contactId = contactId,
+            mode = mode,
+            vip = vip,
+        )
+        return commitRuleUpdate(key, optimistic)
+    }
+
+    suspend fun toggleVip(
+        groupId: String,
+        contactId: String,
+        isGroupChat: Boolean = groupId.isNotBlank(),
+    ): Rule? {
+        val key = RuleKey(groupId = groupId, contactId = contactId)
+        val currentVip = _state.value.rulesByKey[key]?.vip == true
+        return setVip(groupId = groupId, contactId = contactId, vip = !currentVip, isGroupChat = isGroupChat)
+    }
+
+    /** Optimistically removes the rule for `(groupId, contactId)` and deletes it on the server. */
     suspend fun clear(groupId: String, contactId: String): Boolean {
-        val id = find(groupId, contactId)?.id ?: return false
-        api.rulesDelete(id)
-        return true
+        val key = RuleKey(groupId = groupId, contactId = contactId)
+        val currentRule = _state.value.rulesByKey[key]
+        val confirmedRule = confirmedByKey[key]
+        if (key !in confirmedByKey) {
+            confirmedByKey[key] = currentRule
+        }
+        if (currentRule == null && confirmedRule == null) return false
+
+        val mySeq = beginOptimistic(key = key, nextRule = null)
+        val targetId = currentRule?.id ?: confirmedRule?.id
+        if (targetId == null) {
+            // Rule was only an in-flight creation without a server ID yet; when that create returns
+            // its id, `commitRuleUpdate` will see `latestSeqByKey[key] != mySeq` and clean it up.
+            endInflight(key)
+            if (latestSeqByKey[key] == mySeq) {
+                confirmedSeqByKey[key] = maxOf(confirmedSeqByKey[key] ?: 0L, mySeq)
+                confirmedByKey[key] = null
+                _state.update { s ->
+                    s.copy(
+                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                    )
+                }
+            }
+            return true
+        }
+
+        return try {
+            api.rulesDelete(targetId)
+            endInflight(key)
+            if (mySeq > (confirmedSeqByKey[key] ?: 0L)) {
+                confirmedSeqByKey[key] = mySeq
+                confirmedByKey[key] = null
+            }
+            if (latestSeqByKey[key] == mySeq) {
+                _state.update { s ->
+                    s.copy(
+                        rulesByKey = s.rulesByKey - key,
+                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                    )
+                }
+            }
+            true
+        } catch (e: Exception) {
+            endInflight(key)
+            if (latestSeqByKey[key] == mySeq) {
+                val rollback = confirmedByKey[key]
+                _state.update { s ->
+                    val restored = if (rollback != null) s.rulesByKey + (key to rollback) else s.rulesByKey - key
+                    s.copy(
+                        rulesByKey = restored,
+                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                        error = e.message ?: "rules.delete failed",
+                    )
+                }
+            }
+            false
+        }
+    }
+
+    suspend fun deleteById(ruleId: String): Boolean {
+        val entry = _state.value.rulesByKey.entries.firstOrNull { it.value.id == ruleId }
+        if (entry != null) {
+            return clear(entry.key.groupId, entry.key.contactId)
+        }
+        return try {
+            api.rulesDelete(ruleId)
+            true
+        } catch (e: Exception) {
+            _state.update { it.copy(error = e.message ?: "rules.delete failed") }
+            false
+        }
+    }
+
+    fun launchSetMode(
+        groupId: String,
+        contactId: String,
+        mode: String,
+        targetScope: CoroutineScope? = scope,
+    ): Job {
+        val s = requireScope(targetScope)
+        return s.launch(start = CoroutineStart.UNDISPATCHED) {
+            setMode(groupId = groupId, contactId = contactId, mode = mode)
+        }
+    }
+
+    fun launchSetVip(
+        groupId: String,
+        contactId: String,
+        vip: Boolean,
+        isGroupChat: Boolean = groupId.isNotBlank(),
+        targetScope: CoroutineScope? = scope,
+    ): Job {
+        val s = requireScope(targetScope)
+        return s.launch(start = CoroutineStart.UNDISPATCHED) {
+            setVip(groupId = groupId, contactId = contactId, vip = vip, isGroupChat = isGroupChat)
+        }
+    }
+
+    fun launchToggleVip(
+        groupId: String,
+        contactId: String,
+        isGroupChat: Boolean = groupId.isNotBlank(),
+        targetScope: CoroutineScope? = scope,
+    ): Job {
+        val s = requireScope(targetScope)
+        return s.launch(start = CoroutineStart.UNDISPATCHED) {
+            toggleVip(groupId = groupId, contactId = contactId, isGroupChat = isGroupChat)
+        }
+    }
+
+    fun launchClear(
+        groupId: String,
+        contactId: String,
+        targetScope: CoroutineScope? = scope,
+    ): Job {
+        val s = requireScope(targetScope)
+        return s.launch(start = CoroutineStart.UNDISPATCHED) {
+            clear(groupId = groupId, contactId = contactId)
+        }
+    }
+
+    fun launchDeleteById(
+        ruleId: String,
+        targetScope: CoroutineScope? = scope,
+    ): Job {
+        val s = requireScope(targetScope)
+        return s.launch(start = CoroutineStart.UNDISPATCHED) {
+            deleteById(ruleId)
+        }
+    }
+
+    private fun requireScope(targetScope: CoroutineScope?): CoroutineScope =
+        targetScope ?: error("RuleEditor requires a CoroutineScope for fire-and-forget operations")
+
+    private suspend fun commitRuleUpdate(key: RuleKey, optimistic: Rule): Rule? {
+        val mySeq = beginOptimistic(key = key, nextRule = optimistic)
+        return try {
+            val saved = api.rulesSet(optimistic)
+            val stillLatest = latestSeqByKey[key] == mySeq
+            val desiredAfter = _state.value.rulesByKey[key]
+            if (!stillLatest && desiredAfter == null && saved.id != null) {
+                runCatching { api.rulesDelete(saved.id) }
+                endInflight(key)
+                return null
+            }
+            if (mySeq > (confirmedSeqByKey[key] ?: 0L)) {
+                confirmedSeqByKey[key] = mySeq
+                confirmedByKey[key] = saved
+            }
+            endInflight(key)
+            if (latestSeqByKey[key] == mySeq) {
+                _state.update { s ->
+                    s.copy(
+                        rulesByKey = s.rulesByKey + (key to saved),
+                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                    )
+                }
+            }
+            saved
+        } catch (e: Exception) {
+            endInflight(key)
+            if (latestSeqByKey[key] == mySeq) {
+                val rollback = confirmedByKey[key]
+                _state.update { s ->
+                    val nextMap = if (rollback != null) s.rulesByKey + (key to rollback) else s.rulesByKey - key
+                    s.copy(
+                        rulesByKey = nextMap,
+                        pendingKeys = if ((inflightCountByKey[key] ?: 0) > 0) s.pendingKeys else s.pendingKeys - key,
+                        error = e.message ?: "rules.set failed",
+                    )
+                }
+            }
+            null
+        }
+    }
+
+    private fun beginOptimistic(key: RuleKey, nextRule: Rule?): Long {
+        val nextSeq = (latestSeqByKey[key] ?: 0L) + 1L
+        latestSeqByKey[key] = nextSeq
+        inflightCountByKey[key] = (inflightCountByKey[key] ?: 0) + 1
+        _state.update { s ->
+            val nextMap = if (nextRule != null) s.rulesByKey + (key to nextRule) else s.rulesByKey - key
+            s.copy(
+                rulesByKey = nextMap,
+                pendingKeys = s.pendingKeys + key,
+                error = null,
+            )
+        }
+        return nextSeq
+    }
+
+    private fun endInflight(key: RuleKey) {
+        val remaining = ((inflightCountByKey[key] ?: 1) - 1).coerceAtLeast(0)
+        if (remaining == 0) inflightCountByKey.remove(key) else inflightCountByKey[key] = remaining
+    }
+
+    suspend fun find(groupId: String, contactId: String): Rule? {
+        refreshIfNeeded()
+        return _state.value.rulesByKey[RuleKey(groupId = groupId, contactId = contactId)]
+    }
+
+    companion object {
+        /**
+         * Single shared pre-selection & effective-mode resolver used across all mode pickers
+         * (Feed quick-rule dialog, Feed/Chats long-press menus, Contact Detail, Group Pulse).
+         */
+        fun resolve(
+            rulesByKey: Map<RuleKey, Rule>,
+            settings: Settings,
+            groupId: String = "",
+            contactId: String = "",
+            isGroupChat: Boolean = groupId.isNotBlank(),
+        ): ResolvedRuleMode {
+            val ownRule = rulesByKey[RuleKey(groupId = groupId, contactId = contactId)]
+            if (ownRule != null) {
+                return ResolvedRuleMode(
+                    selectedMode = ownRule.mode,
+                    hasOwnRule = true,
+                    source = ModeSource.OWN_RULE,
+                    vip = ownRule.vip,
+                    rule = ownRule,
+                )
+            }
+
+            if (groupId.isNotBlank() && contactId.isNotBlank()) {
+                val groupRule = rulesByKey[RuleKey(groupId = groupId, contactId = "")]
+                if (groupRule != null) {
+                    return ResolvedRuleMode(
+                        selectedMode = groupRule.mode,
+                        hasOwnRule = false,
+                        source = ModeSource.GROUP_RULE,
+                        vip = false,
+                        rule = null,
+                    )
+                }
+                if (settings.contactRulesApplyInGroups) {
+                    val contactRule = rulesByKey[RuleKey(groupId = "", contactId = contactId)]
+                    if (contactRule != null) {
+                        return ResolvedRuleMode(
+                            selectedMode = contactRule.mode,
+                            hasOwnRule = false,
+                            source = ModeSource.CONTACT_RULE,
+                            vip = false,
+                            rule = null,
+                        )
+                    }
+                }
+            }
+
+            return if (isGroupChat) {
+                ResolvedRuleMode(
+                    selectedMode = settings.defaultGroupMode,
+                    hasOwnRule = false,
+                    source = ModeSource.DEFAULT_GROUP,
+                    vip = false,
+                    rule = null,
+                )
+            } else {
+                ResolvedRuleMode(
+                    selectedMode = settings.defaultDmMode,
+                    hasOwnRule = false,
+                    source = ModeSource.DEFAULT_DM,
+                    vip = false,
+                    rule = null,
+                )
+            }
+        }
     }
 }

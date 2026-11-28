@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,9 +41,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -51,7 +55,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.whowrites.model.MemberStat
+import io.whowrites.model.RuleMode
+import io.whowrites.model.Session
 import io.whowrites.shared.resources.Res
+import io.whowrites.shared.resources.chat_counter_ghost
+import io.whowrites.shared.resources.chat_counter_sent
+import io.whowrites.shared.resources.contact_sessions_empty
 import io.whowrites.shared.resources.day_fri
 import io.whowrites.shared.resources.day_full_fri
 import io.whowrites.shared.resources.day_full_mon
@@ -66,12 +75,11 @@ import io.whowrites.shared.resources.day_sun
 import io.whowrites.shared.resources.day_thu
 import io.whowrites.shared.resources.day_tue
 import io.whowrites.shared.resources.day_wed
-import io.whowrites.shared.resources.chat_counter_ghost
-import io.whowrites.shared.resources.chat_counter_sent
 import io.whowrites.shared.resources.group_all_members
 import io.whowrites.shared.resources.group_busiest
 import io.whowrites.shared.resources.group_heatmap_title
 import io.whowrites.shared.resources.group_history_title
+import io.whowrites.shared.resources.group_leaders_empty
 import io.whowrites.shared.resources.group_leaders_title
 import io.whowrites.shared.resources.group_member_go_contact
 import io.whowrites.shared.resources.group_member_mode_label
@@ -81,25 +89,27 @@ import io.whowrites.shared.resources.group_members_empty
 import io.whowrites.shared.resources.group_mode_title
 import io.whowrites.shared.resources.group_subtitle
 import io.whowrites.shared.resources.group_toggle_members_cd
-import io.whowrites.shared.resources.contact_sessions_empty
 import io.whowrites.shared.resources.mode_default_in_use
-import io.whowrites.shared.resources.mode_group_setting_in_use
 import io.whowrites.shared.resources.mode_reset_default
 import io.whowrites.ui.components.ActivityHeatmap
 import io.whowrites.ui.components.Avatar
 import io.whowrites.ui.components.ChatDetailTopBar
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.LiveTypingStrip
-import io.whowrites.ui.components.ModePill
 import io.whowrites.ui.components.ModeCard
+import io.whowrites.ui.components.ModePill
+import io.whowrites.ui.components.QuickRuleDialog
 import io.whowrites.ui.components.SectionHeader
 import io.whowrites.ui.components.SegmentedSelector
+import io.whowrites.ui.components.SessionDetailBottomSheet
 import io.whowrites.ui.components.SessionHistoryCard
 import io.whowrites.ui.components.SettingsCard
+import io.whowrites.ui.components.WwCard
 import io.whowrites.ui.components.WwSecondaryButton
 import io.whowrites.ui.components.busiestCell
-import io.whowrites.ui.components.ruleModeDescription
 import io.whowrites.ui.components.modeShortLabels
+import io.whowrites.ui.components.modeSourceNote
+import io.whowrites.ui.components.ruleModeDescription
 import io.whowrites.ui.theme.AccentCyan
 import io.whowrites.ui.theme.AccentGreen
 import io.whowrites.ui.theme.AccentRed
@@ -111,11 +121,14 @@ import io.whowrites.ui.theme.Shapes
 import io.whowrites.ui.theme.StrokeSubtle
 import io.whowrites.ui.theme.TextMuted
 import io.whowrites.ui.theme.TextPrimary
-import io.whowrites.model.RuleMode
 import io.whowrites.util.dayKey
 import io.whowrites.util.formatDayHeader
+import io.whowrites.util.senderDisplayName
 import io.whowrites.util.stripJidDomain
 import io.whowrites.viewmodel.GroupPulseUiState
+import io.whowrites.viewmodel.ModeSource
+import io.whowrites.viewmodel.ResolvedRuleMode
+import io.whowrites.viewmodel.RuleStoreState
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -129,7 +142,7 @@ private val MODES = listOf(RuleMode.ALL, RuleMode.GHOST, RuleMode.LOG, RuleMode.
 @Composable
 fun GroupPulseContent(
     uiState: GroupPulseUiState,
-    defaultGroupMode: String,
+    rulesState: RuleStoreState,
     screenPadding: Dp,
     showBackButton: Boolean,
     isEnglish: Boolean,
@@ -146,9 +159,11 @@ fun GroupPulseContent(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     var membersExpanded by remember(uiState.groupId) { mutableStateOf(false) }
     var selectedMemberId by remember(uiState.groupId) { mutableStateOf<String?>(null) }
+    var selectedSessionId by remember(uiState.groupId) { mutableStateOf<String?>(null) }
+    var ruleTargetSession by remember(uiState.groupId) { mutableStateOf<Session?>(null) }
     var scrollTick by remember(uiState.groupId) { mutableIntStateOf(0) }
 
     val shouldLoadMore by remember(uiState.nextBefore, uiState.isLoadingMore, uiState.sessions.size) {
@@ -163,9 +178,9 @@ fun GroupPulseContent(
     }
 
     val pulse = uiState.pulse
-    val group = pulse?.group
+    val group = pulse?.group ?: uiState.groupSummary
     val members = pulse?.members.orEmpty()
-    val leaders = pulse?.leaders.orEmpty()
+    val ghostLeaders = pulse?.leaders.orEmpty().filter { it.ghost > 0 }
     val live = pulse?.live.orEmpty()
     val heatmap = pulse?.heatmap.orEmpty()
     val hasHeatmap = heatmap.any { row -> row.any { it > 0 } }
@@ -173,10 +188,11 @@ fun GroupPulseContent(
     val title = group?.title?.ifBlank { null } ?: stripJidDomain(uiState.groupId)
     val memberTotal = group?.memberCount ?: members.size
     val typedCount = members.count { it.total > 0 }
-    val subtitle = if (pulse != null) {
-        stringResource(Res.string.group_subtitle, memberTotal, typedCount)
-    } else {
-        ""
+    val groupSubtitle = group?.subtitle
+    val subtitle = when {
+        pulse != null -> stringResource(Res.string.group_subtitle, memberTotal, typedCount)
+        !groupSubtitle.isNullOrBlank() -> groupSubtitle
+        else -> ""
     }
 
     val todayDate = remember(uiState.nowMs) { dayKey(uiState.nowMs) }
@@ -185,7 +201,7 @@ fun GroupPulseContent(
     // Index of the "members" header item, used by "Üye kuralları" / "Tüm üyeler" jumps.
     val membersIndex = (if (uiState.error != null) 1 else 0) +
         (if (live.isNotEmpty()) 1 else 0) + 1 +
-        (if (leaders.isNotEmpty()) 1 else 0) +
+        (if (pulse != null) 1 else 0) +
         (if (hasHeatmap) 1 else 0)
     LaunchedEffect(scrollTick) {
         if (scrollTick > 0) listState.animateScrollToItem(membersIndex)
@@ -245,24 +261,46 @@ fun GroupPulseContent(
 
             // Group mode card
             item(key = "mode_card") {
-                val groupMode = group?.mode?.takeIf { it.isNotBlank() }
+                val resolvedGroup = if (rulesState.isLoaded) {
+                    rulesState.resolve(groupId = uiState.groupId, contactId = "", isGroupChat = true)
+                } else {
+                    val gm = group?.mode?.takeIf { it.isNotBlank() }
+                    ResolvedRuleMode(
+                        selectedMode = gm ?: rulesState.settings.defaultGroupMode,
+                        hasOwnRule = gm != null,
+                        source = if (gm != null) ModeSource.OWN_RULE else ModeSource.DEFAULT_GROUP,
+                        vip = false,
+                        rule = null,
+                    )
+                }
                 ModeCard(
                     title = stringResource(Res.string.group_mode_title),
-                    selectedMode = groupMode ?: defaultGroupMode,
-                    hasRule = groupMode != null,
+                    selectedMode = resolvedGroup.selectedMode,
+                    hasRule = resolvedGroup.hasOwnRule,
                     defaultNote = stringResource(Res.string.mode_default_in_use),
-                    saving = uiState.isSaving,
+                    saving = false,
                     onSelect = onSetGroupMode,
                     onReset = onClearGroupRule,
                     footer = {
                         if (members.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(Dimens.Space6))
-                            TextButton(
-                                onClick = {
-                                    membersExpanded = true
-                                    scrollTick++
-                                },
+                            Row(
+                                modifier = Modifier
+                                    .clip(Shapes.Button)
+                                    .clickable {
+                                        membersExpanded = true
+                                        scrollTick++
+                                    }
+                                    .padding(vertical = Dimens.Space6),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
                             ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = null,
+                                    tint = AccentCyan,
+                                    modifier = Modifier.size(Dimens.IconInline),
+                                )
                                 Text(
                                     text = stringResource(Res.string.group_member_rules, uiState.memberRuleCount),
                                     color = AccentCyan,
@@ -274,30 +312,43 @@ fun GroupPulseContent(
                 )
             }
 
-            // Leaderboard
-            if (leaders.isNotEmpty()) {
+            // Leaderboard (only when ghost > 0 members exist; otherwise single-line card)
+            if (pulse != null) {
                 item(key = "leaders") {
-                    val maxGhost = leaders.maxOf { it.ghost }.coerceAtLeast(1)
-                    SettingsCard(title = stringResource(Res.string.group_leaders_title)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space10)) {
-                            leaders.take(5).forEachIndexed { index, member ->
-                                LeaderRow(rank = index + 1, member = member, maxGhost = maxGhost)
+                    if (ghostLeaders.isNotEmpty()) {
+                        val maxGhost = ghostLeaders.maxOf { it.ghost }.coerceAtLeast(1)
+                        SettingsCard(title = stringResource(Res.string.group_leaders_title)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space10)) {
+                                ghostLeaders.take(5).forEachIndexed { index, member ->
+                                    LeaderRow(rank = index + 1, member = member, maxGhost = maxGhost)
+                                }
+                            }
+                            if (members.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(Dimens.Space6))
+                                TextButton(
+                                    onClick = {
+                                        membersExpanded = true
+                                        scrollTick++
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = Dimens.Space4),
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.group_all_members),
+                                        color = AccentCyan,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                             }
                         }
-                        if (members.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(Dimens.Space6))
-                            TextButton(
-                                onClick = {
-                                    membersExpanded = true
-                                    scrollTick++
-                                },
-                            ) {
-                                Text(
-                                    text = stringResource(Res.string.group_all_members),
-                                    color = AccentCyan,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
+                    } else {
+                        WwCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = stringResource(Res.string.group_leaders_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -398,6 +449,7 @@ fun GroupPulseContent(
                             nowMs = uiState.nowMs,
                             showSender = true,
                             isEnglish = isEnglish,
+                            onClick = { selectedSessionId = session.id },
                             onDelete = { onDeleteSession(session.id) },
                             modifier = Modifier.animateItem(),
                         )
@@ -422,6 +474,23 @@ fun GroupPulseContent(
     val selectedMember = selectedMemberId?.let { id -> members.firstOrNull { it.id == id } }
     if (selectedMember != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val resolvedMember = if (rulesState.isLoaded) {
+            rulesState.resolve(groupId = uiState.groupId, contactId = selectedMember.id, isGroupChat = true)
+        } else {
+            val own = selectedMember.mode?.takeIf { it.isNotBlank() }
+            val grp = group?.mode?.takeIf { it.isNotBlank() }
+            ResolvedRuleMode(
+                selectedMode = own ?: grp ?: rulesState.settings.defaultGroupMode,
+                hasOwnRule = own != null,
+                source = when {
+                    own != null -> ModeSource.OWN_RULE
+                    grp != null -> ModeSource.GROUP_RULE
+                    else -> ModeSource.DEFAULT_GROUP
+                },
+                vip = false,
+                rule = null,
+            )
+        }
         ModalBottomSheet(
             onDismissRequest = { selectedMemberId = null },
             sheetState = sheetState,
@@ -429,11 +498,7 @@ fun GroupPulseContent(
         ) {
             MemberModeSheet(
                 member = selectedMember,
-                effectiveMode = selectedMember.mode?.takeIf { it.isNotBlank() }
-                    ?: group?.mode?.takeIf { it.isNotBlank() }
-                    ?: defaultGroupMode,
-                inheritsGroup = group?.mode?.isNotBlank() == true,
-                saving = uiState.isSaving,
+                resolved = resolvedMember,
                 onSetMode = { onSetParticipantMode(selectedMember.id, it) },
                 onReset = { onClearParticipantRule(selectedMember.id) },
                 onOpenContact = {
@@ -446,6 +511,34 @@ fun GroupPulseContent(
                 },
             )
         }
+    }
+
+    val selectedSession = selectedSessionId?.let { id -> uiState.sessions.firstOrNull { it.id == id } }
+    if (selectedSession != null) {
+        SessionDetailBottomSheet(
+            session = selectedSession,
+            nowMs = uiState.nowMs,
+            isEnglish = isEnglish,
+            onDismiss = { selectedSessionId = null },
+            onOpenContactHistory = onOpenContact,
+            onOpenRulePicker = { ruleTargetSession = selectedSession },
+            onDeleteSession = onDeleteSession,
+        )
+    }
+
+    ruleTargetSession?.let { target ->
+        val resolved = rulesState.resolve(
+            groupId = uiState.groupId,
+            contactId = target.senderId,
+            isGroupChat = true,
+        )
+        QuickRuleDialog(
+            targetName = target.senderDisplayName(),
+            resolved = resolved,
+            onConfirm = { mode -> onSetParticipantMode(target.senderId, mode) },
+            onResetToDefault = { onClearParticipantRule(target.senderId) },
+            onDismiss = { ruleTargetSession = null },
+        )
     }
 }
 
@@ -567,14 +660,12 @@ private fun MemberRow(member: MemberStat, onClick: () -> Unit) {
 @Composable
 private fun MemberModeSheet(
     member: MemberStat,
-    effectiveMode: String,
-    inheritsGroup: Boolean,
-    saving: Boolean,
+    resolved: ResolvedRuleMode,
     onSetMode: (String) -> Unit,
     onReset: () -> Unit,
     onOpenContact: () -> Unit,
 ) {
-    val hasRule = !member.mode.isNullOrBlank()
+    val hasRule = resolved.hasOwnRule
     val shortLabels = modeShortLabels()
     Column(
         modifier = Modifier
@@ -615,33 +706,32 @@ private fun MemberModeSheet(
                 color = TextMuted,
                 modifier = Modifier.weight(1f),
             )
-            if (hasRule) {
-                TextButton(onClick = onReset, enabled = !saving) {
-                    Text(
-                        text = stringResource(Res.string.mode_reset_default),
-                        color = AccentCyan,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
+            TextButton(
+                onClick = onReset,
+                enabled = hasRule,
+                modifier = Modifier.alpha(if (hasRule) 1f else 0f),
+            ) {
+                Text(
+                    text = stringResource(Res.string.mode_reset_default),
+                    color = AccentCyan,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
-        if (!hasRule) {
-            Text(
-                text = stringResource(
-                    if (inheritsGroup) Res.string.mode_group_setting_in_use else Res.string.mode_default_in_use,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-            )
-        }
+        Text(
+            text = modeSourceNote(resolved.source),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+            modifier = Modifier.alpha(if (!hasRule) 1f else 0f),
+        )
         SegmentedSelector(
             options = MODES,
-            selected = effectiveMode,
+            selected = resolved.selectedMode,
             labelOf = { shortLabels[it] ?: it },
-            onSelect = { if (!saving) onSetMode(it) },
+            onSelect = onSetMode,
         )
         Text(
-            text = ruleModeDescription(effectiveMode),
+            text = ruleModeDescription(resolved.selectedMode),
             style = MaterialTheme.typography.bodySmall,
             color = TextMuted,
             maxLines = 1,

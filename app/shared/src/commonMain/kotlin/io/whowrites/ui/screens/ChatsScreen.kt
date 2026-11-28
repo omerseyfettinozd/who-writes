@@ -59,6 +59,9 @@ import io.whowrites.ui.theme.TextMuted
 import io.whowrites.ui.theme.TextPrimary
 import io.whowrites.viewmodel.ChatsSegment
 import io.whowrites.viewmodel.ChatsUiState
+import io.whowrites.viewmodel.ModeSource
+import io.whowrites.viewmodel.ResolvedRuleMode
+import io.whowrites.viewmodel.RuleStoreState
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -68,6 +71,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun ChatsScreen(
     uiState: ChatsUiState,
+    rulesState: RuleStoreState,
     isDualPane: Boolean,
     screenPadding: Dp,
     searchFocusRequester: FocusRequester,
@@ -88,6 +92,7 @@ fun ChatsScreen(
         Row(modifier = modifier.fillMaxSize()) {
             ChatsListPane(
                 uiState = uiState,
+                rulesState = rulesState,
                 screenPadding = screenPadding,
                 searchFocusRequester = searchFocusRequester,
                 isEnglish = isEnglish,
@@ -125,6 +130,7 @@ fun ChatsScreen(
     } else {
         ChatsListPane(
             uiState = uiState,
+            rulesState = rulesState,
             screenPadding = screenPadding,
             searchFocusRequester = searchFocusRequester,
             isEnglish = isEnglish,
@@ -145,6 +151,7 @@ fun ChatsScreen(
 @Composable
 private fun ChatsListPane(
     uiState: ChatsUiState,
+    rulesState: RuleStoreState,
     screenPadding: Dp,
     searchFocusRequester: FocusRequester,
     isEnglish: Boolean,
@@ -242,9 +249,10 @@ private fun ChatsListPane(
 
         Spacer(modifier = Modifier.height(Dimens.Space8))
 
-        if (uiState.error != null) {
+        val errorMsg = uiState.error ?: rulesState.error
+        if (errorMsg != null) {
             CoreErrorCard(
-                message = uiState.error,
+                message = errorMsg,
                 onRetry = onRetry,
                 modifier = Modifier.padding(bottom = Dimens.Space12),
             )
@@ -259,7 +267,7 @@ private fun ChatsListPane(
                     CircularProgressIndicator(color = AccentCyan)
                 }
             }
-            uiState.items.isEmpty() && uiState.error == null -> {
+            uiState.items.isEmpty() && errorMsg == null -> {
                 EmptyStateView(
                     icon = Icons.Rounded.Forum,
                     title = stringResource(Res.string.chats_empty_title),
@@ -280,8 +288,25 @@ private fun ChatsListPane(
                     contentPadding = PaddingValues(bottom = Dimens.Space24),
                 ) {
                     items(items = uiState.items, key = { it.id }) { chat ->
+                        val resolvedFromStore = rulesState.resolve(
+                            groupId = if (chat.isGroup) chat.id else "",
+                            contactId = if (chat.isGroup) "" else chat.id,
+                            isGroupChat = chat.isGroup,
+                        )
+                        val resolved = if (!rulesState.isLoaded && !resolvedFromStore.hasOwnRule && !chat.mode.isNullOrBlank()) {
+                            ResolvedRuleMode(
+                                selectedMode = chat.mode,
+                                hasOwnRule = true,
+                                source = ModeSource.OWN_RULE,
+                                vip = chat.vip,
+                                rule = null,
+                            )
+                        } else {
+                            resolvedFromStore
+                        }
                         ChatCard(
                             chat = chat,
+                            resolved = resolved,
                             nowMs = uiState.nowMs,
                             selected = chat.id == uiState.selectedChatId,
                             isEnglish = isEnglish,

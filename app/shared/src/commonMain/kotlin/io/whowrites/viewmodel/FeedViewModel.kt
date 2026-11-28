@@ -6,12 +6,12 @@ import io.whowrites.core.ClientConnection
 import io.whowrites.core.CoreApi
 import io.whowrites.core.CoreEvent
 import io.whowrites.model.Overview
-import io.whowrites.model.Rule
 import io.whowrites.model.Session
 import io.whowrites.model.SessionMedia
 import io.whowrites.model.SessionState
 import io.whowrites.util.systemNowMs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +28,12 @@ enum class FeedFilter(val apiValue: String) {
     SENT("sent"),
     AUDIO("audio"),
     GROUPS("groups"),
+}
+
+enum class FeedEmptyState {
+    NONE,
+    NO_SESSIONS,
+    NO_MATCHES,
 }
 
 data class FeedUiState(
@@ -48,15 +54,28 @@ data class FeedUiState(
         get() = selectedSessionId?.let { id ->
             items.firstOrNull { it.id == id } ?: liveSessions.firstOrNull { it.id == id }
         }
+
+    val hasActiveFilterOrQuery: Boolean
+        get() = filter != FeedFilter.ALL || query.isNotBlank()
+
+    val emptyState: FeedEmptyState
+        get() = when {
+            isLoading || error != null || items.isNotEmpty() -> FeedEmptyState.NONE
+            hasActiveFilterOrQuery -> FeedEmptyState.NO_MATCHES
+            else -> FeedEmptyState.NO_SESSIONS
+        }
 }
 
 class FeedViewModel(
     private val api: CoreApi,
     private val clock: () -> Long = ::systemNowMs,
+    ruleEditor: RuleEditor? = null,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
+    val rules: RuleEditor = ruleEditor ?: RuleEditor(api = api, scope = vmScope)
+    val rulesState: StateFlow<RuleStoreState> = rules.state
 
     private val _uiState = MutableStateFlow(FeedUiState(nowMs = clock()))
     val uiState: StateFlow<FeedUiState> = _uiState.asStateFlow()
@@ -110,6 +129,21 @@ class FeedViewModel(
             delay(SEARCH_DEBOUNCE_MS)
             loadInitial()
         }
+    }
+
+    fun clearFilters() {
+        val state = _uiState.value
+        if (state.filter == FeedFilter.ALL && state.query.isEmpty()) return
+        searchDebounceJob?.cancel()
+        _uiState.update {
+            it.copy(
+                filter = FeedFilter.ALL,
+                query = "",
+                nextBefore = null,
+                nextBeforeId = null,
+            )
+        }
+        loadInitial()
     }
 
     fun selectSession(sessionId: String?) {
@@ -180,17 +214,23 @@ class FeedViewModel(
     }
 
     fun setQuickRuleForSession(session: Session, mode: String) {
-        vmScope.launch {
-            try {
-                val rule = if (session.isGroup) {
-                    Rule(groupId = session.chatId, contactId = session.senderId, mode = mode)
-                } else {
-                    Rule(groupId = "", contactId = session.senderId, mode = mode)
-                }
-                api.rulesSet(rule)
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "rules.set failed") }
-            }
+        val groupId = if (session.isGroup) session.chatId else ""
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.setMode(groupId = groupId, contactId = session.senderId, mode = mode)
+        }
+    }
+
+    fun clearQuickRuleForSession(session: Session) {
+        val groupId = if (session.isGroup) session.chatId else ""
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.clear(groupId = groupId, contactId = session.senderId)
+        }
+    }
+
+    fun toggleVipForSession(session: Session) {
+        if (session.isGroup) return
+        vmScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            rules.toggleVip(groupId = "", contactId = session.senderId, isGroupChat = false)
         }
     }
 

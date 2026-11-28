@@ -32,10 +32,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,6 +52,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -94,6 +103,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.JsonElement
 import org.jetbrains.compose.resources.StringResource
@@ -157,22 +167,24 @@ fun App(
     val appViewModel: AppViewModel = viewModel(key = "app_$vmKey") {
         AppViewModel(api = api)
     }
+    val sharedRules = appViewModel.ruleEditor
     val feedViewModel: FeedViewModel = viewModel(key = "feed_$vmKey") {
-        FeedViewModel(api = api)
+        FeedViewModel(api = api, ruleEditor = sharedRules)
     }
     val chatsViewModel: ChatsViewModel = viewModel(key = "chats_$vmKey") {
-        ChatsViewModel(api = api)
+        ChatsViewModel(api = api, ruleEditor = sharedRules)
     }
     val contactDetailViewModel: ContactDetailViewModel = viewModel(key = "contact_detail_$vmKey") {
-        ContactDetailViewModel(api = api)
+        ContactDetailViewModel(api = api, ruleEditor = sharedRules)
     }
     val groupPulseViewModel: GroupPulseViewModel = viewModel(key = "group_pulse_$vmKey") {
-        GroupPulseViewModel(api = api)
+        GroupPulseViewModel(api = api, ruleEditor = sharedRules)
     }
     val rulesViewModel: RulesViewModel = viewModel(key = "rules_$vmKey") {
         RulesViewModel(
             api = api,
             onSettingsUpdated = appViewModel::onSettingsUpdated,
+            ruleEditor = sharedRules,
         )
     }
     val settingsViewModel: SettingsViewModel = viewModel(key = "settings_$vmKey") {
@@ -186,6 +198,7 @@ fun App(
     }
 
     val appState by appViewModel.uiState.collectAsState()
+    val rulesStoreState by sharedRules.state.collectAsState()
     val feedState by feedViewModel.uiState.collectAsState()
     val chatsState by chatsViewModel.uiState.collectAsState()
     val contactDetailState by contactDetailViewModel.uiState.collectAsState()
@@ -199,23 +212,47 @@ fun App(
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val currentDetailRawId = navBackStackEntry?.savedStateHandle?.get<String>("id")
 
     val feedSearchFocus = remember { FocusRequester() }
     val chatsSearchFocus = remember { FocusRequester() }
 
-    val resolvedInitialRoute = remember(initialRoute) {
-        when {
-            initialRoute.isNullOrBlank() -> Routes.FEED
-            parseDeepLinkContactId(initialRoute) != null -> {
-                Routes.contactDetail(parseDeepLinkContactId(initialRoute)!!)
-            }
-            initialRoute == Routes.CHATS || initialRoute == Routes.SETTINGS || initialRoute == Routes.FEED -> initialRoute
+    val initialDeepLinkId = remember(initialRoute) { parseDeepLinkContactId(initialRoute) }
+    val initialTopTab = remember(initialRoute) {
+        when (initialRoute) {
+            Routes.CHATS, Routes.SETTINGS, Routes.FEED -> initialRoute
             else -> Routes.FEED
         }
+    }
+    val initialStartDestination = remember { initialTopTab }
+
+    // Process/activity-recreation resilient tab, detail selection, and Settings-entry counter.
+    var savedTopRoute by rememberSaveable { mutableStateOf(initialTopTab) }
+    var savedDetailChatId by rememberSaveable { mutableStateOf(initialDeepLinkId) }
+    var settingsEnterToken by rememberSaveable { mutableIntStateOf(0) }
+    var initialDeepLinkHandled by rememberSaveable { mutableStateOf(false) }
+
+    val coroutineScope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, appState.connection) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && appState.connection is ClientConnection.Connected) {
+                coroutineScope.launch {
+                    sharedRules.refresh(refreshSettings = false)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     fun navigateTopTab(route: String) {
         if (currentRoute == route) return
+        savedTopRoute = route
+        savedDetailChatId = null
+        if (route == Routes.SETTINGS) {
+            settingsEnterToken++
+        }
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -227,7 +264,7 @@ fun App(
 
     fun loadChat(id: String, summary: ChatSummary? = null) {
         if (isGroupId(id)) {
-            groupPulseViewModel.load(id)
+            groupPulseViewModel.load(id, summary)
         } else {
             contactDetailViewModel.load(id, summary)
         }
@@ -251,11 +288,24 @@ fun App(
         }
     }
 
+    // Handle initial deep link (e.g. desktop CLI arg) once connected / out of onboarding
+    LaunchedEffect(initialDeepLinkId, appState.inOnboarding) {
+        if (initialDeepLinkId != null && !initialDeepLinkHandled && !appState.inOnboarding) {
+            initialDeepLinkHandled = true
+            savedDetailChatId = initialDeepLinkId
+            loadChat(initialDeepLinkId)
+            navController.navigate(Routes.contactDetail(initialDeepLinkId)) {
+                launchSingleTop = true
+            }
+        }
+    }
+
     // Handle incoming deep links (`whowrites://contact/<id>`)
     LaunchedEffect(pendingDeepLink, appState.inOnboarding) {
         if (pendingDeepLink.isNullOrBlank() || appState.inOnboarding) return@LaunchedEffect
         val contactId = parseDeepLinkContactId(pendingDeepLink)
         if (contactId != null) {
+            savedDetailChatId = contactId
             loadChat(contactId)
             navController.navigate(Routes.contactDetail(contactId)) {
                 launchSingleTop = true
@@ -303,6 +353,7 @@ fun App(
                                     true
                                 }
                                 currentRoute == Routes.CHATS && chatsState.selectedChatId != null -> {
+                                    savedDetailChatId = null
                                     chatsViewModel.selectChat(null)
                                     true
                                 }
@@ -324,20 +375,71 @@ fun App(
                 }
                 val showNavigation = !appState.inOnboarding && currentRoute != Routes.ONBOARDING
 
+                // Restore saved tab/detail state if the OS recreated the process or Activity
+                // and NavController returned to the start destination.
+                var restorationChecked by remember { mutableStateOf(false) }
+                LaunchedEffect(restorationChecked, appState.inOnboarding, currentRoute) {
+                    if (restorationChecked || appState.inOnboarding || currentRoute == null) return@LaunchedEffect
+                    restorationChecked = true
+                    if (pendingDeepLink.isNullOrBlank() && initialDeepLinkId == null) {
+                        if (currentRoute == Routes.FEED && savedTopRoute != Routes.FEED) {
+                            navController.navigate(savedTopRoute) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                        val detailId = savedDetailChatId
+                        if (!detailId.isNullOrBlank()) {
+                            if (isDualPane) {
+                                chatsViewModel.selectChat(detailId)
+                                loadChat(detailId)
+                            } else if (currentRoute != Routes.CONTACT_DETAIL) {
+                                loadChat(detailId)
+                                navController.navigate(Routes.contactDetail(detailId)) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Keep savedTopRoute / savedDetailChatId synchronized with backstack changes
+                // (e.g. system Back button).
+                LaunchedEffect(currentRoute, currentDetailRawId, isDualPane) {
+                    if (!restorationChecked) return@LaunchedEffect
+                    when (currentRoute) {
+                        Routes.FEED, Routes.SETTINGS -> {
+                            savedTopRoute = currentRoute
+                            savedDetailChatId = null
+                        }
+                        Routes.CHATS -> {
+                            savedTopRoute = Routes.CHATS
+                            if (!isDualPane) savedDetailChatId = null
+                        }
+                        Routes.CONTACT_DETAIL -> {
+                            savedTopRoute = Routes.CHATS
+                            val decoded = currentDetailRawId?.let(::decodeRouteParam)
+                            if (!decoded.isNullOrBlank()) {
+                                savedDetailChatId = decoded
+                            }
+                        }
+                    }
+                }
+
                 // Opens a person/group detail: beside the list on wide screens, as a route otherwise.
                 val openChat: (String, ChatSummary?) -> Unit = { id, summary ->
                     chatsViewModel.selectChat(id)
                     loadChat(id, summary)
                     if (isDualPane) {
                         navigateTopTab(Routes.CHATS)
+                        savedDetailChatId = id
                     } else {
+                        savedDetailChatId = id
                         navController.navigate(Routes.contactDetail(id))
                     }
-                }
-
-                val afterRuleChange: () -> Unit = {
-                    chatsViewModel.refresh()
-                    rulesViewModel.refresh()
                 }
 
                 // Person detail or Grup Nabzı, chosen by id.
@@ -345,27 +447,15 @@ fun App(
                     if (isGroupId(chatId)) {
                         GroupPulseContent(
                             uiState = groupPulseState,
-                            defaultGroupMode = appState.settings.defaultGroupMode,
+                            rulesState = rulesStoreState,
                             screenPadding = screenPadding,
                             showBackButton = showBack,
                             isEnglish = isEnglish,
                             onBack = { navController.popBackStack() },
-                            onSetGroupMode = {
-                                groupPulseViewModel.setGroupMode(it)
-                                afterRuleChange()
-                            },
-                            onClearGroupRule = {
-                                groupPulseViewModel.clearGroupRule()
-                                afterRuleChange()
-                            },
-                            onSetParticipantMode = { memberId, mode ->
-                                groupPulseViewModel.setParticipantMode(memberId, mode)
-                                rulesViewModel.refresh()
-                            },
-                            onClearParticipantRule = { memberId ->
-                                groupPulseViewModel.clearParticipantRule(memberId)
-                                rulesViewModel.refresh()
-                            },
+                            onSetGroupMode = groupPulseViewModel::setGroupMode,
+                            onClearGroupRule = groupPulseViewModel::clearGroupRule,
+                            onSetParticipantMode = groupPulseViewModel::setParticipantMode,
+                            onClearParticipantRule = groupPulseViewModel::clearParticipantRule,
                             onOpenContact = { memberId -> openChat(memberId, null) },
                             onLoadMoreSessions = groupPulseViewModel::loadMoreSessions,
                             onDeleteSession = groupPulseViewModel::deleteSession,
@@ -375,22 +465,14 @@ fun App(
                     } else {
                         ContactDetailContent(
                             uiState = contactDetailState,
+                            rulesState = rulesStoreState,
                             screenPadding = screenPadding,
                             showBackButton = showBack,
                             isEnglish = isEnglish,
                             onBack = { navController.popBackStack() },
-                            onSetMode = {
-                                contactDetailViewModel.setMode(it)
-                                afterRuleChange()
-                            },
-                            onClearRule = {
-                                contactDetailViewModel.clearRule()
-                                afterRuleChange()
-                            },
-                            onSetVip = {
-                                contactDetailViewModel.setVip(it)
-                                afterRuleChange()
-                            },
+                            onSetMode = contactDetailViewModel::setMode,
+                            onClearRule = contactDetailViewModel::clearRule,
+                            onSetVip = contactDetailViewModel::setVip,
                             onLoadMoreSessions = contactDetailViewModel::loadMoreSessions,
                             onDeleteSession = contactDetailViewModel::deleteSession,
                             onRetry = contactDetailViewModel::reload,
@@ -400,153 +482,24 @@ fun App(
                     }
                 }
 
-                val navHostContent: @Composable (Modifier) -> Unit = { hostModifier ->
-                    NavHost(
-                        navController = navController,
-                        startDestination = if (appState.inOnboarding) Routes.ONBOARDING else resolvedInitialRoute,
-                        enterTransition = { fadeIn(animationSpec = tween(180)) },
-                        exitTransition = { fadeOut(animationSpec = tween(180)) },
-                        popEnterTransition = { fadeIn(animationSpec = tween(180)) },
-                        popExitTransition = { fadeOut(animationSpec = tween(180)) },
-                        modifier = hostModifier,
-                    ) {
-                        composable(Routes.FEED) {
-                            FeedScreen(
-                                uiState = feedState,
-                                connection = appState.connection,
-                                status = appState.status,
-                                isPaused = appState.isPaused,
-                                remainingPauseMs = appState.remainingPauseMs,
-                                isDualPane = isDualPane,
-                                screenPadding = screenPadding,
-                                searchFocusRequester = feedSearchFocus,
-                                isEnglish = isEnglish,
-                                onFilterChange = feedViewModel::setFilter,
-                                onQueryChange = feedViewModel::setQuery,
-                                onSelectSession = feedViewModel::selectSession,
-                                onLoadMore = feedViewModel::loadMore,
-                                onRetry = {
-                                    appViewModel.refresh()
-                                    feedViewModel.refresh()
-                                },
-                                onDeleteSession = feedViewModel::deleteSession,
-                                onSetQuickRule = feedViewModel::setQuickRuleForSession,
-                                onOpenContact = { contactId -> openChat(contactId, null) },
-                                onPauseFor = appViewModel::pauseFor,
-                                onPauseUntilTomorrow = appViewModel::pauseUntilTomorrow,
-                                onResumeNotifications = appViewModel::resumeNotifications,
-                            )
-                        }
-
-                        composable(Routes.CHATS) {
-                            ChatsScreen(
-                                uiState = if (isDualPane) chatsState else chatsState.copy(selectedChatId = null),
-                                isDualPane = isDualPane,
-                                screenPadding = screenPadding,
-                                searchFocusRequester = chatsSearchFocus,
-                                isEnglish = isEnglish,
-                                onSegmentChange = chatsViewModel::setSegment,
-                                onActiveOnlyChange = chatsViewModel::setActiveOnly,
-                                onQueryChange = chatsViewModel::setQuery,
-                                onSelectChat = { chat -> openChat(chat.id, chat) },
-                                onLoadMore = chatsViewModel::loadMore,
-                                onRetry = chatsViewModel::refresh,
-                                onSetMode = { chat, mode ->
-                                    chatsViewModel.setMode(chat, mode)
-                                    rulesViewModel.refresh()
-                                },
-                                onClearMode = { chat ->
-                                    chatsViewModel.clearMode(chat)
-                                    rulesViewModel.refresh()
-                                },
-                                onToggleVip = { chat ->
-                                    chatsViewModel.toggleVip(chat)
-                                    rulesViewModel.refresh()
-                                },
-                                detailContent = {
-                                    chatsState.selectedChatId?.let { id -> chatDetail(id, false) }
-                                },
-                            )
-                        }
-
-                        composable(
-                            route = Routes.CONTACT_DETAIL,
-                            arguments = listOf(navArgument("id") { type = NavType.StringType }),
-                        ) { backStackEntry ->
-                            val rawId = backStackEntry.savedStateHandle.get<String>("id").orEmpty()
-                            val chatId = remember(rawId) { decodeRouteParam(rawId) }
-                            LaunchedEffect(chatId) {
-                                if (chatId.isBlank()) return@LaunchedEffect
-                                val loaded = if (isGroupId(chatId)) {
-                                    groupPulseState.groupId == chatId
-                                } else {
-                                    contactDetailState.contactId == chatId
-                                }
-                                if (!loaded) loadChat(chatId)
-                            }
-                            chatDetail(chatId, true)
-                        }
-
-                        composable(Routes.SETTINGS) {
-                            SettingsScreen(
-                                uiState = settingsState,
-                                rulesState = rulesState,
-                                platform = platform,
-                                screenPadding = screenPadding,
-                                onSetDefaultDmMode = rulesViewModel::setDefaultDmMode,
-                                onSetDefaultGroupMode = rulesViewModel::setDefaultGroupMode,
-                                onSetContactRulesApplyInGroups = rulesViewModel::setContactRulesApplyInGroups,
-                                onUpdateQuietHours = rulesViewModel::updateQuietHours,
-                                onSetRateLimit = rulesViewModel::setRateLimit,
-                                onSetNotifyAudio = rulesViewModel::setNotifyAudio,
-                                onUpdateTiming = rulesViewModel::updateTiming,
-                                onResetTimingDefaults = rulesViewModel::resetTimingDefaults,
-                                onDeleteRule = { id ->
-                                    rulesViewModel.deleteRule(id)
-                                    chatsViewModel.refresh()
-                                },
-                                onRetryRules = rulesViewModel::refresh,
-                                onLogout = settingsViewModel::logout,
-                                onSetSound = settingsViewModel::setSound,
-                                onSetAutostart = settingsViewModel::setAutostart,
-                                onSetRetentionDays = settingsViewModel::setRetentionDays,
-                                onSendTestNotification = settingsViewModel::sendTestNotification,
-                                onExportData = settingsViewModel::exportData,
-                                onDeleteAllHistory = {
-                                    settingsViewModel.deleteAllHistory()
-                                    feedViewModel.refresh()
-                                    chatsViewModel.refresh()
-                                },
-                                onClearFeedback = settingsViewModel::clearFeedback,
-                                onRetry = settingsViewModel::refresh,
-                            )
-                        }
-
-                        composable(Routes.ONBOARDING) {
-                            OnboardingScreen(
-                                uiState = onboardingState,
-                                platform = platform,
-                                onProceedFromWelcome = onboardingViewModel::proceedFromWelcome,
-                                onStartQr = onboardingViewModel::startQrPairing,
-                                onSelectCode = onboardingViewModel::selectCodeMethod,
-                                onPhoneChange = onboardingViewModel::updatePhoneInput,
-                                onRequestCode = onboardingViewModel::requestPairCode,
-                                onBackToMethod = onboardingViewModel::backToMethod,
-                                onProceedToPermissions = onboardingViewModel::proceedToPermissions,
-                                onFinish = {
-                                    appViewModel.completeOnboarding()
-                                    onboardingViewModel.reset()
-                                },
-                            )
-                        }
+                // Single NavHost slot across compact and wide layouts so resizing/recreation
+                // never detaches NavHost state.
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (showNavigation && !isCompact) {
+                        ExpandedNavigationRail(
+                            currentRoute = currentRoute,
+                            onSelectTab = ::navigateTopTab,
+                        )
+                        VerticalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
                     }
-                }
 
-                if (isCompact) {
                     Scaffold(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         containerColor = BgMain,
                         bottomBar = {
-                            if (showNavigation) {
+                            if (showNavigation && isCompact) {
                                 CompactBottomBar(
                                     currentRoute = currentRoute,
                                     onSelectTab = ::navigateTopTab,
@@ -559,23 +512,144 @@ fun App(
                                 .fillMaxSize()
                                 .padding(innerPadding),
                         ) {
-                            navHostContent(Modifier.fillMaxSize())
+                            NavHost(
+                                navController = navController,
+                                startDestination = initialStartDestination,
+                                enterTransition = { fadeIn(animationSpec = tween(180)) },
+                                exitTransition = { fadeOut(animationSpec = tween(180)) },
+                                popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+                                popExitTransition = { fadeOut(animationSpec = tween(180)) },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                composable(Routes.FEED) {
+                                    FeedScreen(
+                                        uiState = feedState,
+                                        rulesState = rulesStoreState,
+                                        connection = appState.connection,
+                                        status = appState.status,
+                                        isPaused = appState.isPaused,
+                                        remainingPauseMs = appState.remainingPauseMs,
+                                        isDualPane = isDualPane,
+                                        screenPadding = screenPadding,
+                                        searchFocusRequester = feedSearchFocus,
+                                        isEnglish = isEnglish,
+                                        onFilterChange = feedViewModel::setFilter,
+                                        onQueryChange = feedViewModel::setQuery,
+                                        onClearFilters = feedViewModel::clearFilters,
+                                        onSelectSession = feedViewModel::selectSession,
+                                        onLoadMore = feedViewModel::loadMore,
+                                        onRetry = {
+                                            sharedRules.clearError()
+                                            appViewModel.refresh()
+                                            feedViewModel.refresh()
+                                        },
+                                        onDeleteSession = feedViewModel::deleteSession,
+                                        onSetQuickRule = feedViewModel::setQuickRuleForSession,
+                                        onClearQuickRule = feedViewModel::clearQuickRuleForSession,
+                                        onToggleQuickVip = feedViewModel::toggleVipForSession,
+                                        onOpenContact = { contactId -> openChat(contactId, null) },
+                                        onPauseFor = appViewModel::pauseFor,
+                                        onPauseUntilTomorrow = appViewModel::pauseUntilTomorrow,
+                                        onResumeNotifications = appViewModel::resumeNotifications,
+                                    )
+                                }
+
+                                composable(Routes.CHATS) {
+                                    ChatsScreen(
+                                        uiState = if (isDualPane) chatsState else chatsState.copy(selectedChatId = null),
+                                        rulesState = rulesStoreState,
+                                        isDualPane = isDualPane,
+                                        screenPadding = screenPadding,
+                                        searchFocusRequester = chatsSearchFocus,
+                                        isEnglish = isEnglish,
+                                        onSegmentChange = chatsViewModel::setSegment,
+                                        onActiveOnlyChange = chatsViewModel::setActiveOnly,
+                                        onQueryChange = chatsViewModel::setQuery,
+                                        onSelectChat = { chat -> openChat(chat.id, chat) },
+                                        onLoadMore = chatsViewModel::loadMore,
+                                        onRetry = {
+                                            sharedRules.clearError()
+                                            chatsViewModel.refresh()
+                                        },
+                                        onSetMode = chatsViewModel::setMode,
+                                        onClearMode = chatsViewModel::clearMode,
+                                        onToggleVip = chatsViewModel::toggleVip,
+                                        detailContent = {
+                                            chatsState.selectedChatId?.let { id -> chatDetail(id, false) }
+                                        },
+                                    )
+                                }
+
+                                composable(
+                                    route = Routes.CONTACT_DETAIL,
+                                    arguments = listOf(navArgument("id") { type = NavType.StringType }),
+                                ) { backStackEntry ->
+                                    val rawId = backStackEntry.savedStateHandle.get<String>("id").orEmpty()
+                                    val chatId = remember(rawId) { decodeRouteParam(rawId) }
+                                    LaunchedEffect(chatId) {
+                                        if (chatId.isBlank()) return@LaunchedEffect
+                                        val loaded = if (isGroupId(chatId)) {
+                                            groupPulseState.groupId == chatId
+                                        } else {
+                                            contactDetailState.contactId == chatId
+                                        }
+                                        if (!loaded) loadChat(chatId)
+                                    }
+                                    chatDetail(chatId, true)
+                                }
+
+                                composable(Routes.SETTINGS) {
+                                    SettingsScreen(
+                                        uiState = settingsState,
+                                        rulesState = rulesState,
+                                        platform = platform,
+                                        screenPadding = screenPadding,
+                                        settingsEnterToken = settingsEnterToken,
+                                        onSetDefaultDmMode = rulesViewModel::setDefaultDmMode,
+                                        onSetDefaultGroupMode = rulesViewModel::setDefaultGroupMode,
+                                        onSetContactRulesApplyInGroups = rulesViewModel::setContactRulesApplyInGroups,
+                                        onUpdateQuietHours = rulesViewModel::updateQuietHours,
+                                        onSetRateLimit = rulesViewModel::setRateLimit,
+                                        onSetNotifyAudio = rulesViewModel::setNotifyAudio,
+                                        onUpdateTiming = rulesViewModel::updateTiming,
+                                        onResetTimingDefaults = rulesViewModel::resetTimingDefaults,
+                                        onDeleteRule = rulesViewModel::deleteRule,
+                                        onRetryRules = rulesViewModel::refresh,
+                                        onLogout = settingsViewModel::logout,
+                                        onSetSound = settingsViewModel::setSound,
+                                        onSetAutostart = settingsViewModel::setAutostart,
+                                        onSetRetentionDays = settingsViewModel::setRetentionDays,
+                                        onSendTestNotification = settingsViewModel::sendTestNotification,
+                                        onExportData = settingsViewModel::exportData,
+                                        onDeleteAllHistory = {
+                                            settingsViewModel.deleteAllHistory()
+                                            feedViewModel.refresh()
+                                            chatsViewModel.refresh()
+                                        },
+                                        onClearFeedback = settingsViewModel::clearFeedback,
+                                        onRetry = settingsViewModel::refresh,
+                                    )
+                                }
+
+                                composable(Routes.ONBOARDING) {
+                                    OnboardingScreen(
+                                        uiState = onboardingState,
+                                        platform = platform,
+                                        onProceedFromWelcome = onboardingViewModel::proceedFromWelcome,
+                                        onStartQr = onboardingViewModel::startQrPairing,
+                                        onSelectCode = onboardingViewModel::selectCodeMethod,
+                                        onPhoneChange = onboardingViewModel::updatePhoneInput,
+                                        onRequestCode = onboardingViewModel::requestPairCode,
+                                        onBackToMethod = onboardingViewModel::backToMethod,
+                                        onProceedToPermissions = onboardingViewModel::proceedToPermissions,
+                                        onFinish = {
+                                            appViewModel.completeOnboarding()
+                                            onboardingViewModel.reset()
+                                        },
+                                    )
+                                }
+                            }
                         }
-                    }
-                } else {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        if (showNavigation) {
-                            ExpandedNavigationRail(
-                                currentRoute = currentRoute,
-                                onSelectTab = ::navigateTopTab,
-                            )
-                            VerticalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
-                        }
-                        navHostContent(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
                     }
                 }
             }
@@ -690,6 +764,7 @@ private class UnboundPlatformHooks : PlatformHooks {
     override fun openWhatsApp() = Unit
     override fun openUrl(url: String) = Unit
     override fun copyToClipboard(text: String) = Unit
+    override fun shareText(fileName: String, mime: String, content: String) = Unit
     override fun requestNotificationPermission() = Unit
     override fun isIgnoringBatteryOptimizations(): Boolean? = null
     override fun requestIgnoreBatteryOptimizations() = Unit

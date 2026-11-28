@@ -41,10 +41,14 @@ import io.whowrites.shared.resources.action_retry
 import io.whowrites.shared.resources.contact_rule_card_title
 import io.whowrites.shared.resources.error_core_connection
 import io.whowrites.shared.resources.mode_all
+import io.whowrites.shared.resources.mode_contact_setting_in_use
+import io.whowrites.shared.resources.mode_default_in_use
 import io.whowrites.shared.resources.mode_desc_all
 import io.whowrites.shared.resources.mode_desc_ghost
 import io.whowrites.shared.resources.mode_desc_log
 import io.whowrites.shared.resources.mode_desc_off
+import io.whowrites.shared.resources.mode_group_setting_in_use
+import io.whowrites.shared.resources.mode_reset_default
 import io.whowrites.shared.resources.mode_short_all
 import io.whowrites.shared.resources.mode_short_ghost
 import io.whowrites.shared.resources.mode_short_log
@@ -60,6 +64,7 @@ import io.whowrites.shared.resources.privacy_step_3
 import io.whowrites.shared.resources.privacy_title
 import io.whowrites.ui.theme.AccentAmber
 import io.whowrites.ui.theme.AccentBlue
+import io.whowrites.ui.theme.AccentCyan
 import io.whowrites.ui.theme.AccentRed
 import io.whowrites.ui.theme.BgSurface
 import io.whowrites.ui.theme.Dimens
@@ -67,6 +72,8 @@ import io.whowrites.ui.theme.Shapes
 import io.whowrites.ui.theme.StrokeSubtle
 import io.whowrites.ui.theme.TextMuted
 import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.viewmodel.ModeSource
+import io.whowrites.viewmodel.ResolvedRuleMode
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -333,17 +340,28 @@ fun ruleModeLabel(mode: String): String = when (mode) {
     else -> stringResource(Res.string.mode_off)
 }
 
+@Composable
+fun modeSourceNote(source: ModeSource): String = when (source) {
+    ModeSource.GROUP_RULE -> stringResource(Res.string.mode_group_setting_in_use)
+    ModeSource.CONTACT_RULE -> stringResource(Res.string.mode_contact_setting_in_use)
+    else -> stringResource(Res.string.mode_default_in_use)
+}
+
 /**
  * Quick dialog to pick a notification rule mode for a contact or group participant.
+ * Uses [ResolvedRuleMode] from `RuleEditor.resolve` so pre-selection matches every other picker.
  */
 @Composable
 fun QuickRuleDialog(
     targetName: String,
-    initialMode: String = RuleMode.GHOST,
+    resolved: ResolvedRuleMode,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    onResetToDefault: (() -> Unit)? = null,
 ) {
-    var selected by remember(initialMode) { mutableStateOf(initialMode) }
+    var selected by remember(targetName, resolved.selectedMode, resolved.hasOwnRule) {
+        mutableStateOf(resolved.selectedMode)
+    }
     val allModes = listOf(RuleMode.ALL, RuleMode.GHOST, RuleMode.LOG, RuleMode.OFF)
     val labels = allModes.associateWith { ruleModeShortLabel(it) }
 
@@ -357,13 +375,40 @@ fun QuickRuleDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space12)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                if (!resolved.hasOwnRule) {
+                    Text(
+                        text = modeSourceNote(resolved.source),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                    )
+                }
                 SegmentedSelector(
                     options = allModes,
                     selected = selected,
                     labelOf = { labels[it] ?: it },
                     onSelect = { selected = it },
                 )
+                Text(
+                    text = ruleModeDescription(selected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+                if (resolved.hasOwnRule && onResetToDefault != null) {
+                    TextButton(
+                        onClick = {
+                            onResetToDefault()
+                            onDismiss()
+                        },
+                        contentPadding = PaddingValues(horizontal = Dimens.Space4),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.mode_reset_default),
+                            color = AccentCyan,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

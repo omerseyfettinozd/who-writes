@@ -38,6 +38,9 @@
     <string name="search_placeholder">Kişi veya grup ara…</string>
     <string name="empty_feed_title">Henüz kimse yazmadı</string>
     <string name="empty_feed_subtitle">Biri sana yazmaya başladığında burada göreceksin.</string>
+    <string name="empty_feed_filtered_title">Sonuç yok</string>
+    <string name="empty_feed_filtered_subtitle">Filtreyi veya aramayı değiştir</string>
+    <string name="empty_feed_clear_filters">Filtreyi temizle</string>
     <string name="error_core_connection">Çekirdeğe bağlanılamadı</string>
 
     <!-- Feed -->
@@ -167,6 +170,7 @@
     <string name="rules_list_desc">Kişi, grup ve grup içi katılımcılar için özel kurallar.</string>
     <string name="rules_list_empty">Özel kural yok</string>
     <string name="rules_delete_cd">Kuralı sil</string>
+    <string name="rules_delete_confirm_title">Kuralı sil?</string>
 
     <!-- Settings -->
     <string name="settings_title">Ayarlar</string>
@@ -193,9 +197,10 @@
 
     <string name="settings_background_title">Arka plan</string>
     <string name="settings_background_desc">Uygulama kapalıyken algılamanın kesilmemesi için.</string>
-    <string name="settings_battery_title">Pil optimizasyonunu kapat</string>
-    <string name="settings_battery_exempt">Muaf</string>
+    <string name="settings_battery_title">Pil optimizasyonu</string>
+    <string name="settings_battery_exempt">Serbest</string>
     <string name="settings_battery_restricted">Kısıtlı</string>
+    <string name="settings_battery_disable">Kapat</string>
     <string name="settings_autostart_android">Otomatik başlatma</string>
     <string name="settings_autostart_android_desc">Üretici pil ve arka plan ayarlarını aç.</string>
     <string name="settings_autostart_desktop">Bilgisayar açılınca başlat</string>
@@ -210,6 +215,7 @@
     <string name="settings_export_json">Dışa aktar (JSON)</string>
     <string name="settings_export_csv">Dışa aktar (CSV)</string>
     <string name="settings_export_saved">Dışa aktarıldı: %1$s</string>
+    <string name="settings_export_open_folder">Klasörü aç</string>
     <string name="settings_export_ready">Dışa aktarma hazır</string>
     <string name="settings_delete_all">Tüm geçmişi sil</string>
     <string name="settings_delete_all_title">Tüm geçmişi sil</string>
@@ -267,6 +273,7 @@
     <string name="mode_desc_off">Hiç kaydedilmez</string>
     <string name="mode_default_in_use">Varsayılan kullanılıyor</string>
     <string name="mode_group_setting_in_use">Grup ayarı kullanılıyor</string>
+    <string name="mode_contact_setting_in_use">Kişi kuralı kullanılıyor</string>
     <string name="mode_reset_default">Varsayılana dön</string>
     <string name="chats_title">Sohbetler</string>
     <string name="chats_summary">%1$d kişi · %2$d grup yazdı</string>
@@ -303,6 +310,7 @@
     <string name="group_mode_title">Grup bildirim modu</string>
     <string name="group_member_rules">Üye kuralları: %1$d</string>
     <string name="group_leaders_title">En çok yazıp silenler</string>
+    <string name="group_leaders_empty">Bu grupta henüz yazıp silen yok</string>
     <string name="group_all_members">Tüm üyeler</string>
     <string name="group_heatmap_title">Grup saat ısı haritası</string>
     <string name="group_busiest">En hareketli: %1$s %2$s</string>

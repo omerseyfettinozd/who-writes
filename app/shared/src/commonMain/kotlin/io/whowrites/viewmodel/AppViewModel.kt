@@ -45,6 +45,7 @@ class AppViewModel(
 ) : ViewModel() {
 
     private val vmScope: CoroutineScope = scope ?: viewModelScope
+    val ruleEditor: RuleEditor = RuleEditor(api = api, scope = vmScope)
 
     private val _uiState = MutableStateFlow(
         AppUiState(
@@ -97,6 +98,9 @@ class AppViewModel(
                             )
                         }
                     }
+                    is CoreEvent.ContactsChanged -> {
+                        vmScope.launch { ruleEditor.refresh(refreshSettings = false) }
+                    }
                     else -> Unit
                 }
             }
@@ -110,6 +114,7 @@ class AppViewModel(
                 val settings = runCatching { api.settingsGet() }.getOrElse { _uiState.value.settings }
                 applyStatus(status)
                 applySettings(settings)
+                ruleEditor.refresh(refreshSettings = false)
                 _uiState.update { it.copy(isInitialized = true, error = null) }
             } catch (e: Exception) {
                 _uiState.update {
@@ -173,6 +178,7 @@ class AppViewModel(
 
     private fun applySettings(settings: Settings) {
         val now = clock()
+        ruleEditor.updateSettings(settings)
         _uiState.update { it.copy(settings = settings, nowMs = now) }
         updatePauseTicker(settings.pausedUntil, now)
     }

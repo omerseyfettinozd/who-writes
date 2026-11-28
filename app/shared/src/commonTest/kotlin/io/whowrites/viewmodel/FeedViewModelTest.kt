@@ -229,4 +229,59 @@ class FeedViewModelTest {
         advanceTimeBy(150L)
         assertEquals(listOf<String?>("mehmet"), seenQueries)
     }
+
+    @Test
+    fun emptyStateDistinguishesNoSessionsFromFilteredEmptyAndClearsFilters() = runTest {
+        val fake = FakeCoreClient()
+        var currentSessions = emptyList<Session>()
+
+        fake.onCall("sessions.list") { params ->
+            val obj = params as? JsonObject
+            val filter = obj?.get("filter")?.jsonPrimitive?.content
+            val query = obj?.get("query")?.jsonPrimitive?.content
+            val items = when {
+                filter == "live" -> emptyList()
+                filter == "all" && query.isNullOrBlank() -> currentSessions
+                else -> emptyList()
+            }
+            json.encodeToJsonElement(
+                ListResult.serializer(Session.serializer()),
+                ListResult(items = items, nextBefore = null),
+            )
+        }
+        fake.onCall("stats.overview") {
+            json.encodeToJsonElement(Overview.serializer(), Overview())
+        }
+
+        val vm = FeedViewModel(api = CoreApi(fake), clock = { 1_000L }, scope = backgroundScope)
+        runCurrent()
+
+        // No sessions at all -> NO_SESSIONS
+        assertEquals(FeedEmptyState.NO_SESSIONS, vm.uiState.value.emptyState)
+
+        // Sessions exist, filter returns empty -> NO_MATCHES
+        currentSessions = listOf(sampleSession("s1"))
+        vm.setFilter(FeedFilter.GHOST)
+        runCurrent()
+        assertEquals(FeedEmptyState.NO_MATCHES, vm.uiState.value.emptyState)
+
+        // Search query returns empty -> NO_MATCHES
+        vm.clearFilters()
+        runCurrent()
+        assertEquals(FeedEmptyState.NONE, vm.uiState.value.emptyState)
+        assertEquals(listOf("s1"), vm.uiState.value.items.map { it.id })
+
+        vm.setQuery("olmayan")
+        advanceTimeBy(FeedViewModel.SEARCH_DEBOUNCE_MS + 10L)
+        runCurrent()
+        assertEquals(FeedEmptyState.NO_MATCHES, vm.uiState.value.emptyState)
+
+        // Clearing filters resets both filter and query and restores items immediately
+        vm.clearFilters()
+        runCurrent()
+        assertEquals(FeedFilter.ALL, vm.uiState.value.filter)
+        assertEquals("", vm.uiState.value.query)
+        assertEquals(FeedEmptyState.NONE, vm.uiState.value.emptyState)
+        assertEquals(listOf("s1"), vm.uiState.value.items.map { it.id })
+    }
 }

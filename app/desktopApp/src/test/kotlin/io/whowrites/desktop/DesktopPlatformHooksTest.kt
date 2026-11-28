@@ -135,4 +135,42 @@ class DesktopPlatformHooksTest {
             extractInitialDeepLink(arrayOf("--minimized", "whowrites://contact/905551112233@s.whatsapp.net")),
         )
     }
+
+    @Test
+    fun openUrlWithFileSchemeOpensFolderViaDesktopOpenOrFallback() {
+        var openedFile: File? = null
+        val fallbackCalls = mutableListOf<List<String>>()
+        val hooks = DesktopPlatformHooks(
+            osName = "Linux",
+            desktopBrowserOpener = { false },
+            desktopFileOpener = { file ->
+                openedFile = file
+                true
+            },
+            commandLauncher = { cmd ->
+                fallbackCalls += cmd
+                true
+            },
+            clipboardWriter = {},
+            daemonProcessFinder = { null },
+        )
+
+        hooks.openUrl("file:///tmp/who%20writes/exports")
+        assertEquals(File("/tmp/who writes/exports"), openedFile)
+        assertTrue(fallbackCalls.isEmpty())
+
+        val fallbackHooks = DesktopPlatformHooks(
+            osName = "Linux",
+            desktopBrowserOpener = { false },
+            desktopFileOpener = { false },
+            commandLauncher = { cmd ->
+                fallbackCalls += cmd
+                true
+            },
+            clipboardWriter = {},
+            daemonProcessFinder = { null },
+        )
+        fallbackHooks.openUrl("file:///tmp/who%20writes/exports")
+        assertEquals(listOf(listOf("xdg-open", "/tmp/who writes/exports")), fallbackCalls)
+    }
 }

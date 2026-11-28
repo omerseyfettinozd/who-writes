@@ -52,4 +52,16 @@ class TimeFormatTest {
         assertNull(parseDeepLinkContactId("https://example.com/contact/1"))
         assertNull(parseDeepLinkContactId("whowrites://contact/"))
     }
+
+    @Test
+    fun buildsFolderUriFromExportPaths() {
+        assertEquals(
+            "file:///home/ali%20veli/.local/share/who-writes/exports",
+            fileFolderUri("/home/ali veli/.local/share/who-writes/exports/who-writes-2026.json"),
+        )
+        assertEquals(
+            "file:///C:/Users/Test%20User/AppData/WhoWrites/exports",
+            fileFolderUri("C:\\Users\\Test User\\AppData\\WhoWrites\\exports\\who-writes.csv"),
+        )
+    }
 }

@@ -1,5 +1,6 @@
 package io.whowrites.core
 
+import io.whowrites.model.ChatSummary
 import io.whowrites.model.ConnState
 import io.whowrites.model.Me
 import io.whowrites.model.Rule
@@ -207,6 +208,7 @@ class JsonRpcCodecTest {
                     "rules.set" -> """{"id":"r1","groupId":"","contactId":"c1","mode":"ghost","vip":true}"""
                     "settings.set" -> """{"defaultDmMode":"all","defaultGroupMode":"ghost","contactRulesApplyInGroups":false,"quietHours":{"enabled":false,"start":"00:00","end":"08:00","days":[1,2,3,4,5,6,7]},"pausedUntil":0,"rateLimitPer10Min":6,"notifyAudio":true,"timing":{"expireAfterMs":25000,"sendGraceMs":6000,"minGhostTypingMs":1500,"lateMessageWindowMs":20000},"retentionDays":180,"sound":true,"autostart":true,"language":"tr"}"""
                     "data.export" -> """{"path":"/tmp/export.json"}"""
+                    "chats.get" -> """{"id":"c1","title":"~ Ali","subtitle":"+90 555","phone":"90555","isSaved":false}"""
                     else -> """{"ok":true}"""
                 }
                 return codec.json.decodeFromString(deserializer, responseJson)
@@ -224,8 +226,10 @@ class JsonRpcCodecTest {
         api.settingsSet(buildJsonObject { put("sound", false) })
         api.notifyTest("ghost")
         val export = api.dataExport("json")
+        val chat = api.chatsGet("c1")
 
         assertEquals("/tmp/export.json", export.path)
+        assertEquals("~ Ali", chat.title)
         assertEquals(
             listOf(
                 "status.get",
@@ -236,6 +240,7 @@ class JsonRpcCodecTest {
                 "settings.set",
                 "notify.test",
                 "data.export",
+                "chats.get",
             ),
             recorded.map { it.first },
         )

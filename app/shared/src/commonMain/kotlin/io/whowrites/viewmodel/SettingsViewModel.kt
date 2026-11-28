@@ -26,6 +26,7 @@ data class SettingsUiState(
     val isDeleting: Boolean = false,
     val isLoggingOut: Boolean = false,
     val exportResult: ExportResult? = null,
+    val exportFormat: String? = null,
     val deletedCount: Int? = null,
     val testNotificationSent: Boolean = false,
     val error: String? = null,
@@ -135,10 +136,10 @@ class SettingsViewModel(
 
     fun exportData(format: String) {
         vmScope.launch {
-            _uiState.update { it.copy(isExporting = true, error = null, exportResult = null) }
+            _uiState.update { it.copy(isExporting = true, error = null, exportResult = null, exportFormat = format) }
             try {
                 val res = api.dataExport(format)
-                _uiState.update { it.copy(isExporting = false, exportResult = res) }
+                _uiState.update { it.copy(isExporting = false, exportResult = res, exportFormat = format) }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isExporting = false, error = e.message ?: "data.export failed")
@@ -165,6 +166,7 @@ class SettingsViewModel(
         _uiState.update {
             it.copy(
                 exportResult = null,
+                exportFormat = null,
                 deletedCount = null,
                 testNotificationSent = false,
                 error = null,

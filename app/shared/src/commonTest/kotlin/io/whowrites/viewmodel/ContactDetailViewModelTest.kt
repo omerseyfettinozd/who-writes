@@ -35,7 +35,13 @@ class ContactDetailViewModelTest {
         isSaved = true,
     )
 
-    private fun FakeCoreClient.install(rules: MutableList<Rule> = mutableListOf()) {
+    private fun FakeCoreClient.install(
+        rules: MutableList<Rule> = mutableListOf(),
+        chatSummary: ChatSummary = summary,
+    ) {
+        onCall("chats.get") {
+            json.encodeToJsonElement(ChatSummary.serializer(), chatSummary)
+        }
         onCall("stats.contact") {
             json.encodeToJsonElement(ContactStats.serializer(), ContactStats(total = 4, ghost = 2, sent = 2))
         }
@@ -114,5 +120,40 @@ class ContactDetailViewModelTest {
         assertEquals(RuleMode.ALL, vm.uiState.value.effectiveMode)
         assertEquals(false, vm.uiState.value.vip)
         assertTrue(fake.calls.any { it.method == "rules.delete" })
+    }
+
+    @Test
+    fun loadWithoutSummaryResolvesIdentityAndPhoneViaChatsGet() = runTest {
+        val fake = FakeCoreClient().also { it.install() }
+        val vm = ContactDetailViewModel(api = CoreApi(fake), clock = { 1L }, scope = backgroundScope)
+
+        vm.load(contactId)
+        runCurrent()
+
+        val state = vm.uiState.value
+        assertEquals("Çivii", state.chat?.title)
+        assertEquals("+90 555 111 22 33", state.chat?.subtitle)
+        assertEquals("905551112233", state.chat?.phone)
+        assertTrue(fake.calls.any { it.method == "chats.get" })
+    }
+
+    @Test
+    fun loadWithStaleSummaryRefreshesIdentityViaChatsGet() = runTest {
+        val stale = ChatSummary(id = contactId, title = "+90 555 111 22 33", phone = "905551112233")
+        val fresh = ChatSummary(
+            id = contactId,
+            title = "~ Ali",
+            subtitle = "+90 555 111 22 33 · Rehberde kayıtlı değil",
+            phone = "905551112233",
+            isSaved = false,
+        )
+        val fake = FakeCoreClient().also { it.install(chatSummary = fresh) }
+        val vm = ContactDetailViewModel(api = CoreApi(fake), clock = { 1L }, scope = backgroundScope)
+
+        vm.load(contactId, stale)
+        runCurrent()
+
+        assertEquals("~ Ali", vm.uiState.value.chat?.title)
+        assertEquals("+90 555 111 22 33 · Rehberde kayıtlı değil", vm.uiState.value.chat?.subtitle)
     }
 }

@@ -1,5 +1,6 @@
 package io.whowrites.core
 
+import io.whowrites.model.ChatSummary
 import io.whowrites.model.ChatsResult
 import io.whowrites.model.Contact
 import io.whowrites.model.ContactStats
@@ -139,6 +140,12 @@ class CoreApi(
             if (offset != null) put("offset", offset)
         }
         return client.call("chats.list", params, ChatsResult.serializer())
+    }
+
+    /** `chats.get` (ARCHITECTURE §9.4): tek sohbet/kişi kimlik özeti. */
+    suspend fun chatsGet(id: String): ChatSummary {
+        val params = buildJsonObject { put("id", id) }
+        return client.call("chats.get", params, ChatSummary.serializer())
     }
 
     /** `groups.pulse` (ARCHITECTURE §9.4): Grup Nabzı. */

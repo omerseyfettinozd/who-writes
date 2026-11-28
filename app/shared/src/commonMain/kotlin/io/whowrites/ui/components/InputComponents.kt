@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -133,6 +134,7 @@ fun WwFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val bgColor = if (selected) AccentCyan.copy(alpha = 0.20f) else BgSurface
     val borderColor = if (selected) AccentCyan.copy(alpha = 0.60f) else StrokeSubtle
@@ -140,8 +142,9 @@ fun WwFilterChip(
 
     Surface(
         modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(Shapes.Chip)
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         color = bgColor,
         shape = Shapes.Chip,
         border = BorderStroke(Dimens.BorderWidth, borderColor),
@@ -252,14 +255,16 @@ fun TimeChipButton(
     time: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
             .heightIn(min = Dimens.MinTouchTarget)
             .clip(Shapes.Button)
             .background(BgSurface)
             .border(Dimens.BorderWidth, StrokeSubtle, Shapes.Button)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = Dimens.Space12),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

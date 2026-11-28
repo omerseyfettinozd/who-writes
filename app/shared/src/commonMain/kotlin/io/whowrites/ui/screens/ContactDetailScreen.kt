@@ -23,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -45,7 +47,9 @@ import io.whowrites.ui.components.CompactEmptyNote
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.HourHistogram
 import io.whowrites.ui.components.ModeCard
+import io.whowrites.ui.components.QuickRuleDialog
 import io.whowrites.ui.components.SectionHeader
+import io.whowrites.ui.components.SessionDetailBottomSheet
 import io.whowrites.ui.components.SessionHistoryCard
 import io.whowrites.ui.components.SettingsCard
 import io.whowrites.ui.components.StatTile
@@ -63,6 +67,7 @@ import io.whowrites.util.formatDuration
 import io.whowrites.util.stripJidDomain
 import io.whowrites.util.whatsAppDigits
 import io.whowrites.viewmodel.ContactDetailUiState
+import io.whowrites.viewmodel.RuleStoreState
 import org.jetbrains.compose.resources.stringResource
 
 /** Minimum number of sessions before the hour histogram is meaningful (DESIGN v2.1 §D). */
@@ -75,6 +80,7 @@ private const val HISTOGRAM_MIN_SESSIONS = 3
 @Composable
 fun ContactDetailContent(
     uiState: ContactDetailUiState,
+    rulesState: RuleStoreState,
     screenPadding: Dp,
     showBackButton: Boolean,
     isEnglish: Boolean,
@@ -90,6 +96,8 @@ fun ContactDetailContent(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    var selectedSessionId by remember(uiState.contactId) { mutableStateOf<String?>(null) }
+    var showQuickRule by remember(uiState.contactId) { mutableStateOf(false) }
 
     val shouldLoadMore by remember(uiState.nextBefore, uiState.isLoadingMore, uiState.sessions.size) {
         derivedStateOf {
@@ -107,6 +115,14 @@ fun ContactDetailContent(
     val digits = whatsAppDigits(chat?.phone)
     val todayDate = remember(uiState.nowMs) { dayKey(uiState.nowMs) }
     val grouped = remember(uiState.sessions) { uiState.sessions.groupBy { dayKey(it.startedAt) } }
+    val resolvedRule = if (rulesState.isLoaded) {
+        rulesState.resolve(groupId = "", contactId = uiState.contactId, isGroupChat = false)
+    } else {
+        null
+    }
+    val selectedMode = resolvedRule?.selectedMode ?: uiState.effectiveMode
+    val hasOwnRule = resolvedRule?.hasOwnRule ?: (uiState.rule != null)
+    val vip = resolvedRule?.vip ?: uiState.vip
 
     Column(
         modifier = modifier
@@ -152,19 +168,18 @@ fun ContactDetailContent(
             item(key = "mode_card") {
                 ModeCard(
                     title = stringResource(Res.string.contact_rule_card_title),
-                    selectedMode = uiState.effectiveMode,
-                    hasRule = uiState.rule != null,
+                    selectedMode = selectedMode,
+                    hasRule = hasOwnRule,
                     defaultNote = stringResource(Res.string.mode_default_in_use),
-                    saving = uiState.isSavingRule,
+                    saving = false,
                     onSelect = onSetMode,
                     onReset = onClearRule,
                     footer = {
                         Spacer(modifier = Modifier.height(Dimens.Space6))
                         SwitchRow(
                             title = stringResource(Res.string.detail_vip_title),
-                            checked = uiState.vip,
+                            checked = vip,
                             onCheckedChange = onSetVip,
-                            enabled = !uiState.isSavingRule,
                         )
                     },
                 )
@@ -255,6 +270,7 @@ fun ContactDetailContent(
                             nowMs = uiState.nowMs,
                             showSender = false,
                             isEnglish = isEnglish,
+                            onClick = { selectedSessionId = session.id },
                             onDelete = { onDeleteSession(session.id) },
                             modifier = Modifier.animateItem(),
                         )
@@ -275,5 +291,33 @@ fun ContactDetailContent(
                 }
             }
         }
+    }
+
+    val selectedSession = selectedSessionId?.let { id -> uiState.sessions.firstOrNull { it.id == id } }
+    if (selectedSession != null) {
+        SessionDetailBottomSheet(
+            session = selectedSession,
+            nowMs = uiState.nowMs,
+            isEnglish = isEnglish,
+            onDismiss = { selectedSessionId = null },
+            onOpenContactHistory = null,
+            onOpenRulePicker = { showQuickRule = true },
+            onDeleteSession = onDeleteSession,
+        )
+    }
+
+    if (showQuickRule && uiState.contactId.isNotBlank()) {
+        val dialogResolved = rulesState.resolve(
+            groupId = "",
+            contactId = uiState.contactId,
+            isGroupChat = false,
+        )
+        QuickRuleDialog(
+            targetName = title,
+            resolved = dialogResolved,
+            onConfirm = onSetMode,
+            onResetToDefault = onClearRule,
+            onDismiss = { showQuickRule = false },
+        )
     }
 }
