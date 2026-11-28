@@ -11,3 +11,5 @@
 | 2026-11-28 | rules.RateLimiter: limit <= 0 hız sınırını devre dışı (sınırsız) sayar | Ayarlarda 0 değeri tüm bildirimleri yanlışlıkla engellemesin |
 | 2026-11-28 | `contacts.search_name` (Go tarafında Türkçe katlama) ve `lid_mappings` tablosu eklendi | Türkçe duyarlı aksansız isim araması ve kişi kaydı olmadan LID↔PN önbelleği |
 | 2026-11-28 | Windows'ta go-toast/v2 güncelleme/kaldırma desteklemiyor; şimdilik her Show yeni toast | Açık iş: WinRT ToastNotificationHistory ile tag/group tabanlı değiştirme (Görev L) |
+| 2026-11-28 | Windows bildirimleri için Yaklaşım 1: `core/notify/internal/winrt/` altında saf Go WinRT COM bağlamaları (`go-ole` + `x/sys/windows`, kilitli MTA iş parçacığı) | `saltosystems/winrt-go` Windows.UI.Notifications içermediği için yalnızca gereken 7 WinRT arayüzü doğrudan Windows SDK başlıklarından tanımlandı; ek bağımlılık ve PowerShell alt süreci yok |
+| 2026-11-28 | `App(modifier)` parametresiz uyumluluk aşırı yüklemesi korundu; `kotlinx-datetime:0.7.1` eklendi | Android/Desktop giriş noktaları gerçek `CoreClient`/`PlatformHooks` geçilene kadar derlensin (sahte veri olmadan bağlantı hatası gösterir) |
