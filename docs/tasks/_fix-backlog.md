@@ -1,0 +1,1 @@
+- Windows: WinRT backend başlatılamazsa ya da Show hata verirse go-toast/v2 (yalnız gösterme) yedeğine düş; yedekte Dismiss no-op.

@@ -123,7 +123,8 @@ class DaemonLauncher(
 
             val process = try {
                 ProcessBuilder(executable)
-                    .redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start()
             } catch (e: Exception) {
                 throw IllegalStateException("Failed to start core daemon '$executable': ${e.message}", e)

@@ -19,3 +19,9 @@ API'si: `Wwmobile.start(dataDir, sink, version)`, `Wwmobile.stop()`, `Wwmobile.c
 - R8/ProGuard: gomobile sınıfları için keep kuralları (`-keep class go.** { *; }` ve `-keep class io.whowrites.core.** { *; }`), release minify açık.
 ## Doğrulama
 `cd app && ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease` (release imzasız olabilir; `lint` hatası olmamalı: `:androidApp:lintDebug`).
+
+## Ek (yönetici)
+- `scripts/build-android-core.sh` dosyasını düzenlemene izin var: hedeflere `android/amd64` ekle (emülatör testi için) ve
+  `-ldflags="-s -w" -trimpath` ile AAR boyutunu küçült; sonra betiği yeniden çalıştırıp AAR'ı yenile.
+- Doğrulamaya ek: `~/Android/Sdk/emulator` ve `system-images` mevcut; bir x86_64 AVD varsa (`emulator -list-avds`) uygulamayı kurup başlat,
+  `adb logcat` ile çekirdeğin başladığını (`Wwmobile.start` sonrası status olayı) gör ve raporla. AVD yoksa bunu söyle, oluşturma.

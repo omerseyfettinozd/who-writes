@@ -1,0 +1,143 @@
+package io.whowrites.desktop
+
+import io.whowrites.PlatformHooks
+import io.whowrites.core.ApiConnectionConfig
+import io.whowrites.core.DaemonLauncher
+import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.io.File
+import java.net.URI
+
+/**
+ * Process metadata for a running `whowritesd` daemon process.
+ */
+data class DaemonProcessInfo(
+    val pid: Long,
+    val command: String? = null,
+)
+
+/**
+ * Desktop implementation of [PlatformHooks] for Linux and Windows.
+ */
+class DesktopPlatformHooks(
+    private val daemonLauncher: DaemonLauncher = DaemonLauncher(),
+    override val appVersion: String = resolveAppVersion(),
+    private val osName: String = System.getProperty("os.name").orEmpty(),
+    private val desktopBrowserOpener: (URI) -> Boolean = ::openViaAwtDesktop,
+    private val commandLauncher: (List<String>) -> Boolean = ::launchDetachedCommand,
+    private val clipboardWriter: (String) -> Unit = ::writeAwtClipboard,
+    private val daemonProcessFinder: () -> DaemonProcessInfo? = ::findRunningDaemonProcess,
+) : PlatformHooks {
+
+    override val isDesktop: Boolean = true
+
+    override fun openWhatsApp() {
+        val uri = URI(WHATSAPP_WEB_URL)
+        val opened = runCatching { desktopBrowserOpener(uri) }.getOrDefault(false)
+        if (opened) return
+
+        val lowerOs = osName.lowercase()
+        when {
+            lowerOs.contains("linux") -> {
+                runCatching { commandLauncher(listOf("xdg-open", WHATSAPP_WEB_URL)) }
+            }
+            lowerOs.contains("win") -> {
+                runCatching { commandLauncher(listOf("rundll32", "url.dll,FileProtocolHandler", WHATSAPP_WEB_URL)) }
+            }
+        }
+    }
+
+    override fun copyToClipboard(text: String) {
+        runCatching { clipboardWriter(text) }
+    }
+
+    override fun requestNotificationPermission() = Unit
+
+    override fun isIgnoringBatteryOptimizations(): Boolean? = null
+
+    override fun requestIgnoreBatteryOptimizations() = Unit
+
+    override fun openAutostartSettings() = Unit
+
+    override fun openNotificationChannelSettings() = Unit
+
+    override fun daemonInfo(): String? {
+        val apiConfig: ApiConnectionConfig? = runCatching { daemonLauncher.readApiConfig() }.getOrNull()
+        val portReachable = apiConfig != null && runCatching {
+            daemonLauncher.isPortReachable(apiConfig.port, timeoutMs = 250)
+        }.getOrDefault(false)
+        val process = runCatching { daemonProcessFinder() }.getOrNull()
+
+        return when {
+            process != null && apiConfig != null && portReachable ->
+                "çalışıyor (PID ${process.pid}, port ${apiConfig.port})"
+            process != null ->
+                "çalışıyor (PID ${process.pid})"
+            apiConfig != null && portReachable ->
+                "çalışıyor (port ${apiConfig.port})"
+            apiConfig != null ->
+                "çalışmıyor (port ${apiConfig.port})"
+            else ->
+                "çalışmıyor"
+        }
+    }
+
+    companion object {
+        const val WHATSAPP_WEB_URL = "https://web.whatsapp.com"
+        const val DEFAULT_APP_VERSION = "2.0.0"
+
+        fun resolveAppVersion(): String {
+            System.getProperty("whowrites.version")?.takeIf { it.isNotBlank() }?.let { return it }
+            System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() }?.let { return it }
+            DesktopPlatformHooks::class.java.`package`?.implementationVersion
+                ?.takeIf { it.isNotBlank() }
+                ?.let { return it }
+            return DEFAULT_APP_VERSION
+        }
+
+        private fun openViaAwtDesktop(uri: URI): Boolean {
+            if (!Desktop.isDesktopSupported()) return false
+            val desktop = Desktop.getDesktop()
+            if (!desktop.isSupported(Desktop.Action.BROWSE)) return false
+            desktop.browse(uri)
+            return true
+        }
+
+        private fun launchDetachedCommand(command: List<String>): Boolean {
+            ProcessBuilder(command)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
+            return true
+        }
+
+        private fun writeAwtClipboard(text: String) {
+            val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+            clipboard.setContents(StringSelection(text), null)
+        }
+
+        fun findRunningDaemonProcess(): DaemonProcessInfo? {
+            val selfPid = ProcessHandle.current().pid()
+            return ProcessHandle.allProcesses()
+                .filter { handle -> handle.pid() != selfPid && handle.isAlive }
+                .map { handle ->
+                    val cmd = handle.info().command().orElse(null)
+                    handle.pid() to cmd
+                }
+                .filter { (_, cmd) -> isDaemonCommand(cmd) }
+                .findFirst()
+                .map { (pid, cmd) -> DaemonProcessInfo(pid = pid, command = cmd) }
+                .orElse(null)
+        }
+
+        internal fun isDaemonCommand(command: String?): Boolean {
+            if (command.isNullOrBlank()) return false
+            val fileName = command
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+                .lowercase()
+            return fileName == "whowritesd" || fileName == "whowritesd.exe"
+        }
+    }
+}

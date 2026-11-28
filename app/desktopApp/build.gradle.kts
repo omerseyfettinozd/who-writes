@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+val appVersion = "2.0.0"
+
 kotlin {
     jvmToolchain(21)
 }
@@ -14,11 +16,20 @@ dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutines.swing)
+
+    testImplementation(libs.kotlin.test)
+}
+
+tasks.withType<Jar>().configureEach {
+    manifest {
+        attributes["Implementation-Version"] = appVersion
+    }
 }
 
 compose.desktop {
     application {
         mainClass = "io.whowrites.desktop.MainKt"
+        jvmArgs += listOf("-Dwhowrites.version=$appVersion")
 
         nativeDistributions {
             targetFormats(
@@ -29,7 +40,36 @@ compose.desktop {
                 TargetFormat.Exe,
             )
             packageName = "WhoWrites"
-            packageVersion = "2.0.0"
+            packageVersion = appVersion
+            description = "WhatsApp typing and ghost-message monitor"
+            vendor = "Who Writes"
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
+
+            modules(
+                "java.desktop",
+                "java.instrument",
+                "java.logging",
+                "java.management",
+                "java.naming",
+                "jdk.crypto.ec",
+                "jdk.unsupported",
+            )
+
+            linux {
+                iconFile.set(rootProject.file("../packaging/icons/who-writes.png"))
+                menuGroup = "Network"
+                appCategory = "Network"
+                shortcut = true
+            }
+
+            windows {
+                iconFile.set(rootProject.file("../packaging/icons/who-writes.ico"))
+                menuGroup = "Who Writes"
+                shortcut = true
+                dirChooser = true
+                perUserInstall = true
+                upgradeUuid = "9a4c1d7e-3c82-4e4b-9e87-5b4a7d6c2f10"
+            }
         }
     }
 }

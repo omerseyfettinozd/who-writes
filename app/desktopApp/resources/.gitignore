@@ -1,0 +1,4 @@
+# Daemon binaries copied by scripts/package-desktop.sh
+linux-x64/whowritesd
+linux-arm64/whowritesd
+windows-x64/whowritesd.exe

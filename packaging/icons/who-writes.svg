@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" x1="54" y1="0" x2="54" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0F17" />
+      <stop offset="100%" stop-color="#131926" />
+    </linearGradient>
+  </defs>
+  <!-- Rounded square background (22% corner radius) -->
+  <path d="M24,0 L84,0 A24,24 0 0,1 108,24 L108,84 A24,24 0 0,1 84,108 L24,108 A24,24 0 0,1 0,84 L0,24 A24,24 0 0,1 24,0 Z" fill="url(#bg)" />
+  <!-- AccentCyan speech bubble outline -->
+  <path d="M28,32 L80,32 A12,12 0 0,1 92,44 L92,66 A12,12 0 0,1 80,78 L46,78 L30,90 L34,78 L28,78 A12,12 0 0,1 16,66 L16,44 A12,12 0 0,1 28,32 Z" fill="none" stroke="#2DD4BF" stroke-width="5" stroke-linejoin="round" />
+  <!-- Three dots: left two AccentCyan, right one AccentRed -->
+  <circle cx="36" cy="55" r="5" fill="#2DD4BF" />
+  <circle cx="54" cy="55" r="5" fill="#2DD4BF" />
+  <circle cx="72" cy="55" r="5" fill="#F87171" />
+</svg>
