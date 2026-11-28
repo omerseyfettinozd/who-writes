@@ -34,8 +34,8 @@ const (
 // TypingSignal is one <chatstate> received from WhatsApp.
 type TypingSignal struct {
 	Identity
-	State string    // StateComposing | StatePaused
-	Media string    // MediaText | MediaAudio
+	State string // StateComposing | StatePaused
+	Media string // MediaText | MediaAudio
 	At    time.Time
 }
 
