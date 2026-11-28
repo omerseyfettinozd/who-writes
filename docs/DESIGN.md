@@ -201,3 +201,84 @@ ve "Bu kişiyi sustur" (`rules.set{contactId, mode:"log"}` — grupta `groupId` 
 Yuvarlatılmış kare (22% köşe), zemin `#0B0F17`→`#131926` dikey degrade, ortada AccentCyan konuşma balonu,
 içinde üç nokta (sol iki AccentCyan, sağdaki AccentRed — "yazıp sildi" imi). SVG kaynak `app/shared/src/commonMain/composeResources/drawable/logo.xml`;
 Android adaptive icon, Linux 256 PNG, Windows .ico (16–256) üretilir.
+
+---
+
+# v2.1 — Sade gezinme, Rehber ve Grup Nabzı (2026-11-28)
+
+> Bu bölüm önceki §2–§3.4 ile çelişirse **bu bölüm geçerlidir.** Tasarım dili (renkler, tipografi, şekiller) aynı kalır.
+> İlke: kullanıcı en fazla **2 dokunuşla** her şeye ulaşır; anlamsız veri (0 sayaçlar, "." isimler, kendi numarası) asla gösterilmez.
+
+## A. Gezinme: 3 sekme
+| # | Ad | İkon | İçerik |
+|---|---|---|---|
+| 1 | Akış | `Notifications` | Canlı + geçmiş yazma oturumları (mevcut, iyileştirildi) |
+| 2 | Sohbetler | `Forum` | Rehber: Kişiler · Gruplar (NR "Sohbet Geçmişi" kalıbı) |
+| 3 | Ayarlar | `Settings` | Bildirim kuralları + bağlantı + gizlilik + veri + hakkında |
+
+"Kurallar" sekmesi kaldırıldı; içeriği Ayarlar'daki **"Bildirim kuralları"** kartına taşındı (en üstte).
+Duraklatma hızlı erişim: Akış başlığındaki durum pill'ine dokununca alt sayfa: "30 dk · 1 saat · 8 saat · Yarına kadar · Devam et".
+
+## B. Kimlik gösterimi (her ekranda aynı kural)
+| Durum | Başlık satırı | Alt satır |
+|---|---|---|
+| Rehberde kayıtlı | `savedName` | `+90 5xx xxx xx xx` (bodySmall, TextMuted) |
+| Kayıtsız, WhatsApp adı var | `~ pushName` (başta "~", TextPrimary) | `+90 5xx … · Rehberde kayıtlı değil` + küçük AccentAmber `PersonOff` ikonu |
+| Kayıtsız, ad yok | `+90 5xx xxx xx xx` | `Rehberde kayıtlı değil` |
+| Yalnız LID (numara çözülemedi) | `~ pushName` ya da "Gizli numara" | `Numara gizli (LID)` |
+| Grup | grup adı | `{n} üye` |
+
+- pushName boşluk/nokta/tek noktalama ise ("." "..", "-", emoji olmayan 1 karakter) **yok sayılır**.
+- Avatar baş harfi: ilk harf/rakam olan karakter; yoksa `PersonOutline` ikonu. Emoji ise emojinin kendisi.
+- Telefon her zaman uluslararası biçimde, gruplanmış.
+
+## C. Sohbetler (Rehber) ekranı
+- Başlık "Sohbetler", alt satır "12 kişi · 3 grup yazdı".
+- Arama alanı (tüm rehberde arar: isim, WhatsApp adı, numara; Türkçe duyarsız).
+- Segment çipleri: **Kişiler · Gruplar**. Sağda küçük anahtar: **"Yalnız yazanlar"** (varsayılan AÇIK).
+  Açıkken yalnızca en az bir yazma oturumu olan sohbetler; kapalıyken tüm rehber (kayıtlı + WhatsApp adı olanlar; isimsiz LID'ler ve kendi numaran asla).
+- Sıralama: son etkinlik (yeni üstte). Etkinliği olmayanlar isme göre.
+- **Sohbet kartı (NR kalıbı, 14dp kart):**
+  ```
+  [Avatar 44]  Çivii                          14:25
+               Son: Yazıp sildi · 5 sn                    (durum rengi)
+               2 yazıp sildi · 1 gönderdi · 1 sesli  [ModePill]
+  ```
+  Meta satırı renkli sayaçlar: yazıp sildi AccentRed, gönderdi AccentGreen, sesli AccentPurple; sıfır olan sayaç gösterilmez.
+  Hiç etkinlik yoksa ikinci satır = kimlik alt satırı (B tablosu), üçüncü satır yok.
+  Grup kartında avatar AccentAmber zeminli `Groups` ikonu, ikinci satır "Son: ~Ahmet yazıp sildi".
+- Uzun basma: hızlı mod menüsü (Her şey / Sadece silme / Sessiz kayıt / Kapalı / VIP aç-kapa).
+
+## D. Kişi detayı (NR sohbet detayı kalıbı)
+- **Üst çubuk** (BgSurface, alt kenarlık): ← geri · Avatar 40 · başlık + alt satır (B tablosu) · sağda `ContentCopy` (numarayı kopyala) ve `Chat` (WhatsApp'ta aç: `https://wa.me/<numara>`; numara yoksa gizli).
+- **Bildirim modu kartı (en üstte, en önemli eylem):** 4'lü segment — etiketler kısa ve kesilmez: **Hepsi · Silme · Sessiz · Kapalı**
+  (altında seçili modun tek satır açıklaması: "Yazıyor + yazıp sildi bildirimi" / "Sadece yazıp sildi bildirimi" / "Bildirim yok, kaydedilir" / "Hiç kaydedilmez").
+  Altında "VIP — sessiz saatlerde de bildir" anahtarı. Kural yoksa segmentin üstünde küçük "Varsayılan kullanılıyor" notu; kural varsa "Varsayılana dön" metin butonu.
+- **İstatistik:** 2×2 StatTile (Yazıp sildi · Gönderdi · Ort. yazma · En uzun). Hiç oturum yoksa bu bölüm yerine EmptyState "Henüz yazmadı".
+- **Saat dağılımı** (yalnız ≥3 oturum varsa).
+- **Geçmiş:** oturum listesi, kart başına durum rozeti + süre + saat (gün başlıklarıyla), sayfalı.
+
+## E. Grup detayı — "Grup Nabzı"
+- Üst çubuk: ← · amber grup avatarı · grup adı + "{n} üye · {m} kişi yazdı" · sağda `Chat` (WhatsApp'ı aç).
+- **Şimdi yazıyor şeridi:** grupta açık oturum varsa, yan yana kişi çipleri (avatar 24 + ad + TypingDots), AccentCyan nabızlı kenarlık. Yoksa gizli.
+- **Grup modu kartı:** aynı 4'lü segment (grubun tamamı için) + "Üye kuralları: {k}" bağlantısı.
+- **Liderlik tablosu "En çok yazıp silenler"** (ilk 5): sıra numarası · avatar · ad (B kuralı) · yatay çubuk (genişlik = ghost/max, AccentRed 0.6) · sayı.
+  Altında "Tüm üyeler" satırı → üye listesine.
+- **Grup saat ısı haritası:** 7 satır (Pzt–Paz) × 24 sütun küçük kareler (10dp, 2dp aralık), yoğunluk AccentCyan alfa 0.12→1.0; "En hareketli: Çarşamba 22:00".
+- **Üyeler** (genişletilebilir liste): her satır avatar · ad + alt satır (B) · sağda küçük sayaçlar · dokununca alt sayfa: o üyenin bu gruptaki modu (4'lü segment, participant kuralı) + "Kişi sayfasına git".
+- **Grup geçmişi:** oturum kartları (gönderen adı kartın başlığında).
+
+## F. Akış iyileştirmeleri
+- Kart başlığı B kuralı (kayıtsızda "~ ad"), grupta ikinci satır amber grup adı.
+- Kartta "N sinyal" rozeti kaldırıldı (kullanıcıya anlamsız); yerine süre + saat. Sinyal sayısı oturum detay alt sayfasında kalır.
+- Durum pill'i dokunulabilir (A'daki duraklatma sayfası).
+- Filtre çiplerinden "Canlı" yalnız açık oturum varken görünür.
+
+## G. Ayarlar düzeni (yukarıdan aşağı)
+1. **Bildirim kuralları** — Varsayılan birebir mod, varsayılan grup modu (4'lü kısa segment), "Kişi kuralları gruplarda da geçerli", **Sessiz saatler** (anahtar + iki saat butonu tek satırda "00:00 → 08:00" + gün çipleri), Hız sınırı kaydırıcısı, Sesli kayıt anahtarı, Gelişmiş (katlanır) zamanlamalar.
+2. **Özel kurallar** — kurallı kişi/grup/üye listesi (B kuralıyla adlar) + sil.
+3. Bağlantı · 4. Gizlilik rehberi · 5. Bildirimler & arka plan · 6. Veri · 7. Hakkında.
+- Ayarlar her açılışta **en üstten** başlar.
+
+## H. Buton denetimi kuralı
+Ekrandaki **her** dokunulabilir öğe ya çalışır ya da hiç gösterilmez. Platformda karşılığı olmayan eylemler (masaüstünde pil, Android'de "daemon PID") gizlenir.

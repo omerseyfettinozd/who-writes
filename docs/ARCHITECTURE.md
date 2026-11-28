@@ -283,6 +283,33 @@ Settings { defaultDmMode, defaultGroupMode, contactRulesApplyInGroups: bool,
 
 Hata kodları: `-32602` geçersiz param, `-32601` bilinmeyen yöntem, `1001` eşleşmemiş, `1002` zaten eşleşmiş, `1003` WhatsApp hatası.
 
+### 9.4 v2.1 eklemeleri (Rehber ve Grup Nabzı)
+
+`Contact` alanları netleştirildi: `name` = **yalnız rehberde kayıtlı ad** (FullName/FirstName/BusinessName), boşsa kayıtsız;
+`pushName` = WhatsApp adı (anlamsızsa boş); `phone` = rakamlar; `isSaved` = name != "". Kendi hesabın (`status.me.jid`) hiçbir listede dönmez.
+İsimsiz LID'ler (ne name ne pushName ne phone) rehber listelerinde dönmez.
+
+| Yöntem | Params | Sonuç |
+|---|---|---|
+| `chats.list` | `{kind:"contact"\|"group", activeOnly?: bool (vars. true), query?, limit? (vars. 100), offset?}` | `{items: ChatSummary[], total}` son etkinliğe göre (etkinliksizler isme göre) |
+| `groups.pulse` | `{groupId}` | `GroupPulse` |
+
+```ts
+ChatSummary { id, isGroup, title, subtitle, savedName?, pushName?, phone?, isSaved, memberCount?,
+              lastActivityAt?: ms, lastState?: string, lastSenderTitle?: string, lastTypedMs?: ms,
+              ghost, sent, audio, total, mode?: Mode, vip }
+GroupPulse  { group: ChatSummary, live: Session[], leaders: MemberStat[] (ilk 5, ghost>0),
+              members: MemberStat[] (etkinliği olanlar önce), heatmap: int[7][24] (0=Pzt, yerel saat),
+              busiest?: {day:int, hour:int} }
+MemberStat  { id, title, subtitle, isSaved, ghost, sent, audio, total, lastActivityAt?, mode?: Mode /* participant kuralı */ }
+```
+`title`/`subtitle` DESIGN v2.1 §B kuralına göre **çekirdekte** üretilir (tek kaynak): kayıtlı → (ad, telefon);
+kayıtsız+pushName → ("~ " + pushName, telefon + " · Rehberde kayıtlı değil"); kayıtsız → (telefon, "Rehberde kayıtlı değil");
+LID → ("~ " + pushName | "Gizli numara", "Numara gizli"); grup → (ad, "{n} üye").
+`Session` DTO'suna eklenir: `senderTitle`, `senderSubtitle`, `chatTitle` (aynı kural; eski `senderName`/`chatName` geriye uyum için kalır = title).
+PushName kaynakları: whatsmeow ContactInfo.PushName, `events.PushName`, gelen mesajın `Info.PushName` — hepsi `contacts.push_name`'e yazılır (anlamsız değerler hariç).
+Grup üye sayısı `GetJoinedGroups` katılımcı sayısından.
+
 ## 10. Bağlantı ve dayanıklılık
 
 - Açılışta: cihaz kayıtlıysa `Connect()`, değilse `unpaired`.
