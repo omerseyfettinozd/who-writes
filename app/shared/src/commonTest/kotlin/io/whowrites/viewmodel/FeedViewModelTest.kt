@@ -95,6 +95,49 @@ class FeedViewModelTest {
     }
 
     @Test
+    fun secondPageRequestCarriesBeforeAndBeforeId() = runTest {
+        val fake = FakeCoreClient()
+        val requests = mutableListOf<JsonObject?>()
+        fake.onCall("sessions.list") { params ->
+            val obj = params as? JsonObject
+            val filter = obj?.get("filter")?.jsonPrimitive?.content
+            val result = when {
+                filter == "live" -> ListResult<Session>()
+                obj?.get("before") == null -> {
+                    requests += obj
+                    ListResult(
+                        items = listOf(sampleSession("s3", startedAt = 2000L), sampleSession("s2", startedAt = 2000L)),
+                        nextBefore = 2000L,
+                        nextBeforeId = "s2",
+                    )
+                }
+                else -> {
+                    requests += obj
+                    ListResult(items = listOf(sampleSession("s1", startedAt = 1000L)))
+                }
+            }
+            json.encodeToJsonElement(ListResult.serializer(Session.serializer()), result)
+        }
+        fake.onCall("stats.overview") {
+            json.encodeToJsonElement(Overview.serializer(), Overview())
+        }
+
+        val vm = FeedViewModel(api = CoreApi(fake), clock = { 10_000L }, scope = backgroundScope)
+        runCurrent()
+        assertEquals("s2", vm.uiState.value.nextBeforeId)
+
+        vm.loadMore()
+        runCurrent()
+
+        assertEquals(2, requests.size)
+        assertNull(requests[0]?.get("beforeId"))
+        assertEquals(2000L, requests[1]?.get("before")?.jsonPrimitive?.longOrNull)
+        assertEquals("s2", requests[1]?.get("beforeId")?.jsonPrimitive?.content)
+        assertEquals(listOf("s3", "s2", "s1"), vm.uiState.value.items.map { it.id })
+        assertNull(vm.uiState.value.nextBeforeId)
+    }
+
+    @Test
     fun liveSessionUpsertUpdatesLiveStripSortingFilterAndTicksClock() = runTest {
         var fakeClock = 50_000L
         val fake = FakeCoreClient()

@@ -196,6 +196,7 @@ data class Notification(
 data class ListResult<T>(
     val items: List<T> = emptyList(),
     val nextBefore: Long? = null,
+    val nextBeforeId: String? = null,
 )
 
 @Serializable

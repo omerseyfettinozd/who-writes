@@ -60,6 +60,7 @@ class CoreApi(
         chatId: String? = null,
         senderId: String? = null,
         before: Long? = null,
+        beforeId: String? = null,
         limit: Int? = null,
     ): ListResult<Session> {
         val params = buildJsonObject {
@@ -68,6 +69,7 @@ class CoreApi(
             if (chatId != null) put("chatId", chatId)
             if (senderId != null) put("senderId", senderId)
             if (before != null) put("before", before)
+            if (beforeId != null) put("beforeId", beforeId)
             if (limit != null) put("limit", limit)
         }
         return client.call(

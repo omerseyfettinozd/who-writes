@@ -27,6 +27,7 @@ data class ContactDetailUiState(
     val participants: List<Contact> = emptyList(),
     val sessions: List<Session> = emptyList(),
     val nextBefore: Long? = null,
+    val nextBeforeId: String? = null,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val isSavingRule: Boolean = false,
@@ -112,6 +113,7 @@ class ContactDetailViewModel(
                         participants = participants,
                         sessions = sessionsRes.items.sortedByDescending { s -> s.startedAt },
                         nextBefore = sessionsRes.nextBefore,
+                        nextBeforeId = sessionsRes.nextBeforeId,
                         isLoading = false,
                         error = null,
                         nowMs = clock(),
@@ -137,9 +139,9 @@ class ContactDetailViewModel(
             _uiState.update { it.copy(isLoadingMore = true) }
             try {
                 val res = if (state.isGroup) {
-                    api.sessionsList(chatId = state.contactId, before = cursor, limit = PAGE_SIZE)
+                    api.sessionsList(chatId = state.contactId, before = cursor, beforeId = state.nextBeforeId, limit = PAGE_SIZE)
                 } else {
-                    api.sessionsList(senderId = state.contactId, before = cursor, limit = PAGE_SIZE)
+                    api.sessionsList(senderId = state.contactId, before = cursor, beforeId = state.nextBeforeId, limit = PAGE_SIZE)
                 }
                 _uiState.update { current ->
                     val existing = current.sessions.mapTo(HashSet()) { it.id }
@@ -148,6 +150,7 @@ class ContactDetailViewModel(
                     current.copy(
                         sessions = merged,
                         nextBefore = res.nextBefore,
+                        nextBeforeId = res.nextBeforeId,
                         isLoadingMore = false,
                     )
                 }

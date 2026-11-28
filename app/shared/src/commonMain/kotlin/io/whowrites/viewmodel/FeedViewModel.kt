@@ -37,6 +37,7 @@ data class FeedUiState(
     val query: String = "",
     val overview: Overview? = null,
     val nextBefore: Long? = null,
+    val nextBeforeId: String? = null,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: String? = null,
@@ -98,7 +99,7 @@ class FeedViewModel(
 
     fun setFilter(filter: FeedFilter) {
         if (_uiState.value.filter == filter) return
-        _uiState.update { it.copy(filter = filter, nextBefore = null) }
+        _uiState.update { it.copy(filter = filter, nextBefore = null, nextBeforeId = null) }
         loadInitial()
     }
 
@@ -133,6 +134,7 @@ class FeedViewModel(
                     filter = state.filter.apiValue,
                     query = state.query.trim().ifEmpty { null },
                     before = cursor,
+                    beforeId = state.nextBeforeId,
                     limit = PAGE_SIZE,
                 )
                 _uiState.update { current ->
@@ -141,6 +143,7 @@ class FeedViewModel(
                     current.copy(
                         items = merged.sortedByDescending { it.startedAt },
                         nextBefore = res.nextBefore,
+                        nextBeforeId = res.nextBeforeId,
                         isLoadingMore = false,
                         error = null,
                     )
@@ -214,6 +217,7 @@ class FeedViewModel(
                         items = sorted,
                         liveSessions = mergedLive,
                         nextBefore = res.nextBefore,
+                        nextBeforeId = res.nextBeforeId,
                         isLoading = false,
                         error = null,
                         nowMs = clock(),
