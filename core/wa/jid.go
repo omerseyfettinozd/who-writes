@@ -3,9 +3,14 @@ package wa
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"go.mau.fi/whatsmeow/types"
+
+	"github.com/omerseyfettinozd/who-writes/core/model"
 )
 
 var jidPhonePattern = regexp.MustCompile(`\b\d{8,15}(?:[.:]\d+)*@(?:s\.whatsapp\.net|c\.us)\b`)
@@ -147,4 +152,98 @@ func maskPhone(s string) string {
 		return user[:2] + "****" + user[len(user)-1:] + suffix
 	}
 	return user[:4] + strings.Repeat("*", len(user)-6) + user[len(user)-2:] + suffix
+}
+
+const (
+	maxLIDMemoEntries = 10000
+	groupsCacheTTL    = 5 * time.Minute
+)
+
+// lidMemo wraps a LIDCache with a bounded in-memory map so the persistent
+// store is only written when a mapping is new or changed, and reads hit memory
+// first. The map is reset when it reaches max entries.
+type lidMemo struct {
+	inner LIDCache
+	max   int
+	mu    sync.Mutex
+	m     map[string]string
+}
+
+func newLIDMemo(inner LIDCache, max int) *lidMemo {
+	return &lidMemo{inner: inner, max: max, m: make(map[string]string)}
+}
+
+func (l *lidMemo) remember(lid, pn string) {
+	if len(l.m) >= l.max {
+		l.m = make(map[string]string)
+	}
+	l.m[lid] = pn
+}
+
+func (l *lidMemo) PutLIDMapping(ctx context.Context, lid, pn string) error {
+	l.mu.Lock()
+	known := l.m[lid] == pn
+	l.mu.Unlock()
+	if known {
+		return nil
+	}
+	if err := l.inner.PutLIDMapping(ctx, lid, pn); err != nil {
+		return err
+	}
+	l.mu.Lock()
+	l.remember(lid, pn)
+	l.mu.Unlock()
+	return nil
+}
+
+func (l *lidMemo) ResolveLID(ctx context.Context, lid string) (string, bool, error) {
+	l.mu.Lock()
+	pn, ok := l.m[lid]
+	l.mu.Unlock()
+	if ok {
+		return pn, true, nil
+	}
+	pn, ok, err := l.inner.ResolveLID(ctx, lid)
+	if err == nil && ok && pn != "" {
+		l.mu.Lock()
+		l.remember(lid, pn)
+		l.mu.Unlock()
+	}
+	return pn, ok, err
+}
+
+// groupsCache holds the joined-groups list between network fetches.
+type groupsCache struct {
+	mu    sync.Mutex
+	list  []model.Contact
+	at    time.Time
+	valid bool
+}
+
+func (g *groupsCache) get(now time.Time) ([]model.Contact, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.valid || now.Sub(g.at) >= groupsCacheTTL {
+		return nil, false
+	}
+	return slices.Clone(g.list), true
+}
+
+// stale returns the last known list regardless of age or validity.
+func (g *groupsCache) stale() ([]model.Contact, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Clone(g.list), g.list != nil
+}
+
+func (g *groupsCache) set(list []model.Contact, now time.Time) {
+	g.mu.Lock()
+	g.list, g.at, g.valid = slices.Clone(list), now, true
+	g.mu.Unlock()
+}
+
+func (g *groupsCache) invalidate() {
+	g.mu.Lock()
+	g.valid = false
+	g.mu.Unlock()
 }

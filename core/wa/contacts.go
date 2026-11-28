@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
 	"github.com/omerseyfettinozd/who-writes/core/model"
@@ -64,7 +65,7 @@ func (c *Client) Contacts(ctx context.Context) ([]model.Contact, error) {
 			continue
 		}
 
-		canonical, lid := normalizeJID(ctx, jid, types.EmptyJID, c.waLIDLookup, c.cfg.LIDs)
+		canonical, lid := normalizeJID(ctx, jid, types.EmptyJID, c.waLIDLookup, c.lids)
 		if canonical == "" {
 			continue
 		}
@@ -77,8 +78,8 @@ func (c *Client) Contacts(ctx context.Context) ([]model.Contact, error) {
 					lidJID := canonicalLID(l)
 					if !lidJID.IsEmpty() {
 						lid = lidJID.String()
-						if c.cfg.LIDs != nil {
-							_ = c.cfg.LIDs.PutLIDMapping(ctx, lid, canonical)
+						if c.lids != nil {
+							_ = c.lids.PutLIDMapping(ctx, lid, canonical)
 						}
 					}
 				}
@@ -106,28 +107,9 @@ func (c *Client) Contacts(ctx context.Context) ([]model.Contact, error) {
 		}
 	}
 
-	if cli.IsConnected() && cli.IsLoggedIn() {
-		groups, err := cli.GetJoinedGroups(ctx)
-		if err != nil {
-			c.log.Warn("failed to fetch joined groups", "error", err)
-		} else {
-			for _, g := range groups {
-				if g == nil || g.JID.IsEmpty() {
-					continue
-				}
-				gid := g.JID.ToNonAD().String()
-				name := g.Name
-				if name == "" {
-					name = gid
-				}
-				byID[gid] = &model.Contact{
-					ID:      gid,
-					Name:    name,
-					IsGroup: true,
-				}
-				c.cacheGroupParticipantLIDs(ctx, g.Participants)
-			}
-		}
+	for _, g := range c.joinedGroups(ctx, cli) {
+		gc := g
+		byID[gc.ID] = &gc
 	}
 
 	out := make([]model.Contact, 0, len(byID))
@@ -188,7 +170,7 @@ func (c *Client) GroupParticipants(ctx context.Context, groupID string) ([]model
 			primary = jid
 		}
 
-		canonical, lidStr := normalizeJID(ctx, primary, alt, c.waLIDLookup, c.cfg.LIDs)
+		canonical, lidStr := normalizeJID(ctx, primary, alt, c.waLIDLookup, c.lids)
 		if canonical == "" {
 			continue
 		}
@@ -207,8 +189,8 @@ func (c *Client) GroupParticipants(ctx context.Context, groupID string) ([]model
 					lidJID := canonicalLID(l)
 					if !lidJID.IsEmpty() {
 						lidStr = lidJID.String()
-						if c.cfg.LIDs != nil {
-							_ = c.cfg.LIDs.PutLIDMapping(ctx, lidStr, canonical)
+						if c.lids != nil {
+							_ = c.lids.PutLIDMapping(ctx, lidStr, canonical)
 						}
 					}
 				}
@@ -262,7 +244,7 @@ func (c *Client) GroupParticipants(ctx context.Context, groupID string) ([]model
 }
 
 func (c *Client) cacheGroupParticipantLIDs(ctx context.Context, participants []types.GroupParticipant) {
-	if c.cfg.LIDs == nil {
+	if c.lids == nil {
 		return
 	}
 	for _, p := range participants {
@@ -271,16 +253,48 @@ func (c *Client) cacheGroupParticipantLIDs(ctx context.Context, participants []t
 		if !pn.IsEmpty() && isPNServer(pn.Server) && !lid.IsEmpty() && isLIDServer(lid.Server) {
 			lidJID := canonicalLID(lid)
 			if !lidJID.IsEmpty() {
-				_ = c.cfg.LIDs.PutLIDMapping(ctx, lidJID.String(), canonicalPN(pn))
+				_ = c.lids.PutLIDMapping(ctx, lidJID.String(), canonicalPN(pn))
 			}
 		}
 	}
 }
 
-func (c *Client) syncOnConnect(ctx context.Context) {
-	if _, err := c.Contacts(ctx); err != nil {
-		c.log.Warn("initial contact sync failed", "error", err)
+// joinedGroups returns the joined groups, served from a 5 minute cache that is
+// refreshed on expiry or after JoinedGroup/GroupInfo events. Contact and
+// PushName events never trigger a network fetch.
+func (c *Client) joinedGroups(ctx context.Context, cli *whatsmeow.Client) []model.Contact {
+	now := c.now()
+	if cached, ok := c.groups.get(now); ok {
+		return cached
 	}
+	if !cli.IsConnected() || !cli.IsLoggedIn() {
+		cached, _ := c.groups.stale()
+		return cached
+	}
+	groups, err := cli.GetJoinedGroups(ctx)
+	if err != nil {
+		c.log.Warn("failed to fetch joined groups", "error", err)
+		cached, _ := c.groups.stale()
+		return cached
+	}
+	out := make([]model.Contact, 0, len(groups))
+	for _, g := range groups {
+		if g == nil || g.JID.IsEmpty() {
+			continue
+		}
+		gid := g.JID.ToNonAD().String()
+		name := g.Name
+		if name == "" {
+			name = gid
+		}
+		out = append(out, model.Contact{ID: gid, Name: name, IsGroup: true})
+		c.cacheGroupParticipantLIDs(ctx, g.Participants)
+	}
+	c.groups.set(out, now)
+	return out
+}
+
+func (c *Client) syncOnConnect(ctx context.Context) {
 	if c.cfg.Handlers.OnContactsChanged != nil {
 		c.cfg.Handlers.OnContactsChanged()
 	}

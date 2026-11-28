@@ -83,6 +83,11 @@ type Client struct {
 	disconnectedAt time.Time
 	warnedLongDisc bool
 
+	lids   LIDCache // memoizing wrapper around cfg.LIDs (nil when unset)
+	groups groupsCache
+
+	removeHandlers func(old *whatsmeow.Client)
+
 	now              func() time.Time
 	presenceInterval time.Duration
 	healthInterval   time.Duration
@@ -179,8 +184,12 @@ func newClientWithContainer(ctx context.Context, cfg Config, logger *slog.Logger
 		waLogger:         waLogger,
 		container:        container,
 		now:              nowFn,
+		removeHandlers:   removeHandlersAsync,
 		presenceInterval: defaultPresenceInterval,
 		healthInterval:   defaultHealthInterval,
+	}
+	if cfg.LIDs != nil {
+		c.lids = newLIDMemo(cfg.LIDs, maxLIDMemoEntries)
 	}
 	c.contactsDebounce = newDebouncer(defaultContactsDebounce, stdAfterFunc, func() {
 		if c.cfg.Handlers.OnContactsChanged != nil {
@@ -190,8 +199,8 @@ func newClientWithContainer(ctx context.Context, cfg Config, logger *slog.Logger
 
 	waClient := whatsmeow.NewClient(deviceStore, waLogger.Sub("client"))
 	waClient.EnableAutoReconnect = true
-	waClient.AddEventHandler(c.handleEvent)
 	c.wa = waClient
+	waClient.AddEventHandler(c.boundHandler(waClient))
 
 	conn := model.ConnUnpaired
 	var me *model.Me
@@ -434,8 +443,8 @@ func (c *Client) Close() error {
 // logout or remote unlinking (whatsmeow marks deleted devices unusable).
 func (c *Client) resetDevice() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.closed || c.container == nil {
+		c.mu.Unlock()
 		return
 	}
 	old := c.wa
@@ -445,10 +454,37 @@ func (c *Client) resetDevice() {
 	if c.runCtx != nil {
 		cli.BackgroundEventCtx = c.runCtx
 	}
-	cli.AddEventHandler(c.handleEvent)
 	c.wa = cli
-	if old != nil {
-		old.RemoveEventHandlers()
+	cli.AddEventHandler(c.boundHandler(cli))
+	remove := c.removeHandlers
+	c.mu.Unlock()
+	c.groups.invalidate()
+	// The old client's handler is already inert (boundHandler ignores events
+	// once the client is no longer c.wa). Detach it outside c.mu and never
+	// synchronously: resetDevice runs inside whatsmeow's dispatchEvent, which
+	// holds eventHandlersLock.RLock, while RemoveEventHandlers needs the write lock.
+	if old != nil && remove != nil {
+		remove(old)
+	}
+}
+
+// removeHandlersAsync detaches all handlers from old on a separate goroutine so
+// it can never self-deadlock against an in-flight dispatchEvent read lock.
+func removeHandlersAsync(old *whatsmeow.Client) {
+	go old.RemoveEventHandlers()
+}
+
+// boundHandler returns an event handler tied to one specific whatsmeow.Client.
+// Events from a client that has been replaced (e.g. after logout) are ignored.
+func (c *Client) boundHandler(cli *whatsmeow.Client) func(any) {
+	return func(raw any) {
+		c.mu.Lock()
+		current := c.wa
+		c.mu.Unlock()
+		if current != cli {
+			return
+		}
+		c.handleEvent(raw)
 	}
 }
 
@@ -537,13 +573,13 @@ func (c *Client) handleEvent(raw any) {
 
 	switch evt := raw.(type) {
 	case *events.ChatPresence:
-		sig, ok := typingFromEvent(ctx, evt, c.now(), c.waLIDLookup, c.cfg.LIDs)
+		sig, ok := typingFromEvent(ctx, evt, c.now(), c.waLIDLookup, c.lids)
 		if ok && c.cfg.Handlers.OnTyping != nil {
 			c.cfg.Handlers.OnTyping(sig)
 		}
 
 	case *events.Message:
-		sig, ok := messageFromEvent(ctx, evt, c.now(), c.waLIDLookup, c.cfg.LIDs)
+		sig, ok := messageFromEvent(ctx, evt, c.now(), c.waLIDLookup, c.lids)
 		if ok && c.cfg.Handlers.OnMessage != nil {
 			c.cfg.Handlers.OnMessage(sig)
 		}
@@ -561,8 +597,8 @@ func (c *Client) handleEvent(raw any) {
 		}
 		c.mu.Unlock()
 
-		if c.cfg.LIDs != nil && !evt.ID.IsEmpty() && !evt.LID.IsEmpty() {
-			_, _ = normalizeJID(ctx, evt.ID, evt.LID, c.waLIDLookup, c.cfg.LIDs)
+		if c.lids != nil && !evt.ID.IsEmpty() && !evt.LID.IsEmpty() {
+			_, _ = normalizeJID(ctx, evt.ID, evt.LID, c.waLIDLookup, c.lids)
 		}
 
 		nonAD := evt.ID.ToNonAD()
@@ -613,8 +649,8 @@ func (c *Client) handleEvent(raw any) {
 		}
 
 	case *events.PushName:
-		if c.cfg.LIDs != nil && !evt.JID.IsEmpty() && !evt.JIDAlt.IsEmpty() {
-			_, _ = normalizeJID(ctx, evt.JID, evt.JIDAlt, c.waLIDLookup, c.cfg.LIDs)
+		if c.lids != nil && !evt.JID.IsEmpty() && !evt.JIDAlt.IsEmpty() {
+			_, _ = normalizeJID(ctx, evt.JID, evt.JIDAlt, c.waLIDLookup, c.lids)
 		}
 		c.mu.Lock()
 		cli := c.wa
@@ -629,7 +665,11 @@ func (c *Client) handleEvent(raw any) {
 		c.refreshMe()
 		c.sendAvailablePresence(ctx)
 
-	case *events.Contact, *events.GroupInfo, *events.JoinedGroup:
+	case *events.GroupInfo, *events.JoinedGroup:
+		c.groups.invalidate()
+		c.contactsDebounce.Trigger()
+
+	case *events.Contact:
 		c.contactsDebounce.Trigger()
 
 	case *events.Disconnected:

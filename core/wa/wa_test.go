@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	wmstore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/types"
@@ -365,7 +366,7 @@ func TestIsContentMessage(t *testing.T) {
 
 func TestMessageFromEvent(t *testing.T) {
 	ctx := context.Background()
-	ts := time.Date(2026, 11, 28, 12, 10, 0, 0, time.UTC)
+	ts := time.Date(2026, 11, 28, 12, 10, 0, 0, time.UTC) // server time, must be ignored
 	fallback := time.Date(2026, 11, 28, 12, 11, 0, 0, time.UTC)
 	pn := types.NewJID("905559998877", types.DefaultUserServer)
 	group := types.NewJID("120363000000002", types.GroupServer)
@@ -386,12 +387,12 @@ func TestMessageFromEvent(t *testing.T) {
 		if sig.ChatID != pn.String() || sig.SenderID != pn.String() || sig.IsGroup {
 			t.Fatalf("unexpected identity: %+v", sig.Identity)
 		}
-		if sig.MessageID != "MSG-1" || !sig.At.Equal(ts) {
+		if sig.MessageID != "MSG-1" || !sig.At.Equal(fallback) {
 			t.Fatalf("unexpected signal: %+v", sig)
 		}
 	})
 
-	t.Run("raw view-once message uses fallback timestamp when zero", func(t *testing.T) {
+	t.Run("message uses local receive time", func(t *testing.T) {
 		evt := &events.Message{
 			Info: types.MessageInfo{
 				MessageSource: types.MessageSource{Chat: group, Sender: pn, IsGroup: true},
@@ -876,5 +877,221 @@ func TestClientLifecycleOffline(t *testing.T) {
 	}
 	if err := cli.Close(); err != nil {
 		t.Fatalf("second Close failed: %v", err)
+	}
+}
+
+func TestDMIdentityTypingVsMessageMatch(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	pn := types.NewJID("905551112233", types.DefaultUserServer)
+	lid := types.NewJID("9988776655", types.HiddenUserServer)
+	msg := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: pn, Sender: pn},
+			ID:            "M1",
+		},
+		Message: &waE2E.Message{Conversation: proto.String("hi")},
+	}
+	typing := &events.ChatPresence{
+		MessageSource: types.MessageSource{Chat: lid, Sender: lid},
+		State:         types.ChatPresenceComposing,
+	}
+	msgSig, ok := messageFromEvent(ctx, msg, now, nil, nil)
+	if !ok {
+		t.Fatal("message ignored")
+	}
+
+	t.Run("mapping via whatsmeow store", func(t *testing.T) {
+		lookup := func(_ context.Context, l types.JID) (types.JID, error) {
+			if l.User == lid.User {
+				return pn, nil
+			}
+			return types.EmptyJID, nil
+		}
+		sig, ok := typingFromEvent(ctx, typing, now, lookup, nil)
+		if !ok {
+			t.Fatal("typing ignored")
+		}
+		if sig.Identity.Key() != msgSig.Identity.Key() || sig.ChatID != sig.SenderID {
+			t.Fatalf("typing %+v != message %+v", sig.Identity, msgSig.Identity)
+		}
+	})
+
+	t.Run("mapping via LID cache", func(t *testing.T) {
+		cache := newMemLIDCache()
+		_ = cache.PutLIDMapping(ctx, lid.String(), pn.String())
+		sig, ok := typingFromEvent(ctx, typing, now, nil, newLIDMemo(cache, 10))
+		if !ok {
+			t.Fatal("typing ignored")
+		}
+		if sig.Identity.Key() != msgSig.Identity.Key() || sig.ChatID != sig.SenderID {
+			t.Fatalf("typing %+v != message %+v", sig.Identity, msgSig.Identity)
+		}
+	})
+
+	t.Run("message LID with Chat PN", func(t *testing.T) {
+		m := &events.Message{
+			Info: types.MessageInfo{
+				MessageSource: types.MessageSource{Chat: pn, Sender: lid},
+				ID:            "M2",
+			},
+			Message: &waE2E.Message{Conversation: proto.String("hi")},
+		}
+		sig, ok := messageFromEvent(ctx, m, now, nil, nil)
+		if !ok || sig.Identity.Key() != msgSig.Identity.Key() {
+			t.Fatalf("got %+v ok=%v want %+v", sig.Identity, ok, msgSig.Identity)
+		}
+	})
+}
+
+func TestLIDMemoWritesOnlyWhenNewOrChanged(t *testing.T) {
+	ctx := context.Background()
+	inner := newMemLIDCache()
+	memo := newLIDMemo(inner, 3)
+	pn := types.NewJID("905551112233", types.DefaultUserServer)
+	lid := types.NewJID("9988776655", types.HiddenUserServer)
+	for range 5 {
+		normalizeJID(ctx, pn, lid, nil, memo)
+		normalizeJID(ctx, lid, pn, nil, memo)
+	}
+	if inner.puts != 1 {
+		t.Fatalf("puts = %d, want 1", inner.puts)
+	}
+	pn2 := types.NewJID("905550000000", types.DefaultUserServer)
+	normalizeJID(ctx, pn2, lid, nil, memo)
+	if inner.puts != 2 {
+		t.Fatalf("changed mapping not written, puts = %d", inner.puts)
+	}
+	// Resolution is served from memory even if the backing cache is emptied.
+	inner.mu.Lock()
+	inner.lidToPN = map[string]string{}
+	inner.mu.Unlock()
+	if got, _ := normalizeJID(ctx, lid, types.EmptyJID, nil, memo); got != pn2.String() {
+		t.Fatalf("memory resolve = %q", got)
+	}
+	// Bounded: exceeding max resets the map without error.
+	for i := range 10 {
+		_ = memo.PutLIDMapping(ctx, "l"+string(rune('a'+i))+"@lid", "p@s.whatsapp.net")
+	}
+	memo.mu.Lock()
+	n := len(memo.m)
+	memo.mu.Unlock()
+	if n > 3 {
+		t.Fatalf("memo size %d exceeds bound", n)
+	}
+}
+
+func TestLoggedOutDoesNotDeadlockUnderDispatchLock(t *testing.T) {
+	discardLog := slog.New(slog.NewTextHandler(io.Discard, nil))
+	container := &fakeDeviceContainer{}
+	var disc int
+	var dmu sync.Mutex
+	cli, err := newClientWithContainer(context.Background(), Config{
+		Log: discardLog,
+		Handlers: Handlers{OnDisconnected: func() {
+			dmu.Lock()
+			disc++
+			dmu.Unlock()
+		}},
+	}, discardLog, nil, container)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cli.Close() }()
+
+	cli.mu.Lock()
+	old := cli.wa
+	cli.mu.Unlock()
+	meJID := types.NewJID("905551234567", types.DefaultUserServer)
+	old.Store.ID = &meJID
+
+	// whatsmeow's dispatchEvent holds eventHandlersLock.RLock while running
+	// handlers, and RemoveEventHandlers takes the write lock. Reproduce that
+	// discipline with a RWMutex: detaching must never happen synchronously.
+	var dispatchLock sync.RWMutex
+	detached := make(chan struct{})
+	cli.removeHandlers = func(*whatsmeow.Client) {
+		go func() {
+			dispatchLock.Lock()
+			dispatchLock.Unlock()
+			close(detached)
+		}()
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		dispatchLock.RLock()
+		defer dispatchLock.RUnlock()
+		cli.boundHandler(old)(&events.LoggedOut{Reason: events.ConnectFailureLoggedOut})
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("LoggedOut handler deadlocked under dispatch read lock")
+	}
+	select {
+	case <-detached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("old client handlers were never detached")
+	}
+
+	statusDone := make(chan model.Status, 1)
+	go func() { statusDone <- cli.Status() }()
+	select {
+	case st := <-statusDone:
+		if st.Conn != model.ConnLoggedOut {
+			t.Fatalf("status = %+v, want logged_out", st)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Status() hung after LoggedOut")
+	}
+	dmu.Lock()
+	if disc != 1 {
+		t.Fatalf("OnDisconnected calls = %d, want 1", disc)
+	}
+	dmu.Unlock()
+
+	cli.mu.Lock()
+	fresh := cli.wa
+	cli.mu.Unlock()
+	if fresh == old || fresh.Store.ID != nil {
+		t.Fatal("expected fresh unpaired client after LoggedOut")
+	}
+	if !old.Store.Deleted {
+		t.Fatal("old device should be deleted")
+	}
+
+	// Events from the replaced client are ignored; the fresh client's are handled.
+	cli.boundHandler(old)(&events.PairError{Error: errors.New("stale")})
+	if st := cli.Status(); st.LastError == "stale" {
+		t.Fatal("event from replaced client was processed")
+	}
+	cli.boundHandler(fresh)(&events.PairError{Error: errors.New("live")})
+	if st := cli.Status(); st.LastError != "live" {
+		t.Fatalf("fresh client event ignored: %+v", st)
+	}
+}
+
+func TestGroupsCache(t *testing.T) {
+	var g groupsCache
+	t0 := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	if _, ok := g.get(t0); ok {
+		t.Fatal("empty cache must miss")
+	}
+	g.set([]model.Contact{{ID: "g@g.us", IsGroup: true}}, t0)
+	if l, ok := g.get(t0.Add(groupsCacheTTL - time.Second)); !ok || len(l) != 1 {
+		t.Fatal("expected hit before TTL")
+	}
+	if _, ok := g.get(t0.Add(groupsCacheTTL)); ok {
+		t.Fatal("expected miss at TTL")
+	}
+	g.set([]model.Contact{{ID: "g@g.us"}}, t0)
+	g.invalidate()
+	if _, ok := g.get(t0); ok {
+		t.Fatal("expected miss after invalidate")
+	}
+	if l, ok := g.stale(); !ok || len(l) != 1 {
+		t.Fatal("stale should keep last list")
 	}
 }

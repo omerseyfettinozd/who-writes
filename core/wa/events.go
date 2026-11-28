@@ -43,13 +43,34 @@ func normalizeIdentity(ctx context.Context, src types.MessageSource, waLIDs lidS
 		}, true
 	}
 
-	primary := src.Sender
-	if primary.IsEmpty() {
-		primary = src.Chat
+	// DM resolution order (shared by typing and message events): Sender PN ->
+	// SenderAlt PN -> Chat PN -> RecipientAlt PN, then LID lookups
+	// (whatsmeow store -> in-memory map -> LIDCache) inside normalizeJID.
+	cands := []types.JID{src.Sender, src.SenderAlt, src.Chat, src.RecipientAlt}
+	var pnJID, lidJID types.JID
+	for _, j := range cands {
+		j = j.ToNonAD()
+		switch {
+		case j.IsEmpty():
+		case isPNServer(j.Server):
+			if pnJID.IsEmpty() {
+				pnJID = j
+			}
+		case isLIDServer(j.Server):
+			if lidJID.IsEmpty() {
+				lidJID = j
+			}
+		}
 	}
-	alt := src.SenderAlt
-	if alt.IsEmpty() && !src.Chat.IsEmpty() && src.Chat.ToNonAD() != primary.ToNonAD() {
-		alt = src.Chat
+	primary, alt := pnJID, lidJID
+	if primary.IsEmpty() {
+		primary, alt = lidJID, types.EmptyJID
+	}
+	if primary.IsEmpty() {
+		primary = src.Sender
+		if primary.IsEmpty() {
+			primary = src.Chat
+		}
 	}
 	senderID, _ := normalizeJID(ctx, primary, alt, waLIDs, cache)
 	if senderID == "" {
@@ -229,7 +250,7 @@ func isContentMessage(msg *waE2E.Message) bool {
 		inner.ConditionalRevealMessage != nil
 }
 
-func messageFromEvent(ctx context.Context, evt *events.Message, fallbackAt time.Time, waLIDs lidStoreLookup, cache LIDCache) (model.MessageSignal, bool) {
+func messageFromEvent(ctx context.Context, evt *events.Message, at time.Time, waLIDs lidStoreLookup, cache LIDCache) (model.MessageSignal, bool) {
 	if evt == nil || shouldIgnoreSource(evt.Info.MessageSource) {
 		return model.MessageSignal{}, false
 	}
@@ -259,11 +280,8 @@ func messageFromEvent(ctx context.Context, evt *events.Message, fallbackAt time.
 		return model.MessageSignal{}, false
 	}
 
-	at := evt.Info.Timestamp
-	if at.IsZero() {
-		at = fallbackAt
-	}
-
+	// Stamp with the local receive time (same clock as typing signals), not
+	// the 1 s resolution server timestamp.
 	return model.MessageSignal{
 		Identity:  id,
 		MessageID: evt.Info.ID,
