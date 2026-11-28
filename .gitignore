@@ -1,0 +1,12 @@
+build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+*.aar
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+core/bin/
+dist/
+*.db
+*.db-*

@@ -1,0 +1,203 @@
+# Who Writes v2 — Tasarım Spesifikasyonu
+
+> Tasarım dili: **Dark Studio** (Notification Recorder ile birebir aynı). Tek tema: koyu.
+> Bu belge arayüzün sözleşmesidir. Burada olmayan bir görsel karar gerekiyorsa en yakın mevcut kalıbı kullan ve `docs/DECISIONS.md`'ye yaz.
+
+## 1. Tasarım belirteçleri (tokens)
+
+`app/shared/src/commonMain/kotlin/.../ui/theme/Theme.kt` içinde **aynı adlarla** tanımlanır:
+
+### 1.1 Renkler
+| Belirteç | Hex | Kullanım |
+|---|---|---|
+| `BgMain` | `#0B0F17` | Ekran arka planı |
+| `BgSurface` | `#131926` | Kartlar, alt gezinme, ray |
+| `BgSurfaceAlt` | `#1B2438` | Avatar zemini, ikon kutuları, istatistik kutuları |
+| `BgInput` | `#0F1522` | Arama ve metin alanları |
+| `StrokeSubtle` | `#2A3750` | 1dp kenarlıklar, ayırıcılar |
+| `TextPrimary` | `#EEF3FA` | Ana metin |
+| `TextMuted` | `#8897B0` | İkincil metin, zaman, etiket |
+| `AccentCyan` | `#2DD4BF` | Marka vurgusu, seçili çip, canlı "yazıyor" |
+| `AccentBlue` | `#0EA5E9` | Birincil buton, gezinme göstergesi |
+| `AccentGreen` | `#4ADE80` | Gönderdi, bağlı/dinliyor |
+| `AccentRed` | `#F87171` | Yazıp sildi, hata, çıkış |
+| `AccentAmber` | `#FBBF24` | Grup, uyarı, duraklatıldı, bağlanıyor |
+| `AccentPurple` | `#A78BFA` | Sesli kayıt |
+
+Material3 `darkColorScheme`: primary=AccentBlue, onPrimary=White, secondary=AccentCyan, onSecondary=BgMain,
+tertiary=AccentAmber, background=BgMain, onBackground=TextPrimary, surface=BgSurface, onSurface=TextPrimary,
+surfaceVariant=BgSurfaceAlt, onSurfaceVariant=TextMuted, outline=StrokeSubtle, error=AccentRed, onError=White.
+
+### 1.2 Anlamsal renk eşlemesi (oturum durumu)
+| Durum | Renk | Etiket | İkon (Material Icons Rounded) |
+|---|---|---|---|
+| composing / paused (canlı) | AccentCyan | "Yazıyor…" (animasyonlu 3 nokta) | `Edit` |
+| abandoned | AccentRed | "Yazıp sildi" | `Backspace` |
+| abandoned + audio | AccentPurple | "Ses kaydı · vazgeçti" | `MicOff` |
+| sent | AccentGreen | "Gönderdi" | `Send` |
+| sent + audio | AccentGreen | "Sesli gönderdi" | `Mic` |
+| blip | TextMuted | "Kısa dokunuş" | `TouchApp` |
+| unknown | TextMuted | "Bilinmiyor" | `HelpOutline` |
+| grup etiketi | AccentAmber | grup adı | `Groups` |
+
+### 1.3 Tipografi (sp)
+| Stil | Boyut | Ağırlık | Satır | Renk |
+|---|---|---|---|---|
+| `headlineSmall` (ekran başlığı) | 21 | Bold | — | TextPrimary |
+| `titleMedium` (kart başlığı, isim) | 16 | SemiBold | — | TextPrimary |
+| `bodyMedium` | 14 | Normal | 20 | TextPrimary |
+| `bodySmall` (alt satır, zaman) | 12 | Normal | 17 | TextMuted |
+| `labelSmall` (pill, bölüm başlığı) | 11 | Medium | — | TextMuted |
+| `statValue` (istatistik rakamı) | 22 | Bold | — | duruma göre |
+| `pairCode` (eşleştirme kodu) | 30 | Bold, Monospace, harf aralığı 4sp | — | TextPrimary |
+
+Yazı tipi: platform varsayılanı (Android Roboto, masaüstü Compose varsayılanı). `titleLarge` de 21sp Bold olarak tanımlanır (NR ile uyum).
+
+### 1.4 Şekil, boşluk, kenarlık
+| Öğe | Değer |
+|---|---|
+| Kart köşe | 14dp, kenarlık 1dp StrokeSubtle, zemin BgSurface, iç boşluk 16dp |
+| Arama / metin alanı | 12dp köşe, zemin BgInput, kenarlık StrokeSubtle (odakta AccentCyan 0.6) |
+| Filtre çipi | 10dp köşe; normal: zemin BgSurface + kenarlık StrokeSubtle + metin TextPrimary; seçili: zemin AccentCyan 0.20 + kenarlık AccentCyan 0.6 + metin AccentCyan |
+| StatusPill | 8dp köşe, zemin renk 0.14, kenarlık renk 0.45, iç 8×3dp, 6dp nokta, 11sp SemiBold |
+| Rozet (kart içi sayaç, örn. "3 sinyal") | 9dp köşe, zemin AccentPurple 0.14, kenarlık AccentPurple 0.45 |
+| Buton | 9dp köşe, birincil zemin AccentBlue; tehlikeli: AccentRed; ikincil: kenarlıklı BgSurface |
+| Avatar | 40dp daire (listede), 64dp (detay); zemin BgSurfaceAlt; baş harfler 15sp Bold; harf rengi isim hash'ine göre [Cyan, Blue, Green, Amber, Purple] |
+| Gezinme göstergesi | AccentBlue 0.22, seçili ikon/metin AccentCyan, seçili olmayan TextMuted |
+| Boşluk ölçeği | 4, 6, 8, 10, 12, 16, 20, 24, 32dp |
+| Ekran kenar boşluğu | mobil 16dp, masaüstü 24dp |
+| Kartlar arası | 10dp |
+| İkon boyutu | 18dp satır içi, 22dp gezinme, 30dp boş durum |
+
+### 1.5 Hareket
+- Canlı "yazıyor" noktaları: 3 nokta, 6dp, sırayla 0.3→1.0 opaklık, döngü 900ms, 150ms kaydırma.
+- Canlı kart kenarlığı: AccentCyan 0.35↔0.7 nabız, 1200ms.
+- Liste ekleme: `animateItem()` (fade + kayma 200ms).
+- Ekran geçişi: 180ms fade. Abartılı animasyon yok.
+
+## 2. Yerleşim
+
+- **Kompakt (< 600dp genişlik, Android telefon):** alt `NavigationBar` (zemin BgSurface), 4 sekme.
+- **Orta/geniş (≥ 600dp, masaüstü ve tablet):** solda `NavigationRail` (zemin BgSurface, 80dp, üstte uygulama logosu),
+  ≥ 1000dp'de Akış ve Kişiler **iki panelli** (liste 420dp + detay geri kalan).
+- Masaüstü pencere: varsayılan 1180×760, en küçük 900×600, başlık "Who Writes".
+
+Sekmeler (sıra sabit):
+| # | Ad | İkon (Rounded) |
+|---|---|---|
+| 1 | Akış | `Notifications` |
+| 2 | Kişiler | `People` |
+| 3 | Kurallar | `Tune` |
+| 4 | Ayarlar | `Settings` |
+
+Eşleşmemişken (`unpaired`/`logged_out`) gezinme gizlenir, **Eşleştirme** akışı tam ekran gösterilir.
+
+## 3. Ekranlar
+
+### 3.1 Akış (Feed)
+- **Başlık satırı:** sol "Yazma Akışı" (headlineSmall); altında bodySmall özet
+  `Bugün 12 · Yazıp silen 4 · Gönderen 8`. Sağda bağlantı StatusPill:
+  - connected → AccentGreen "Dinliyor"
+  - connecting/pairing → AccentAmber "Bağlanıyor"
+  - disconnected → AccentRed "Bağlantı yok"
+  - `pausedUntil` gelecekte → AccentAmber "Duraklatıldı · 42 dk" (dokununca devam ettirme diyaloğu)
+- **Arama:** "Kişi veya grup ara…" (Search ikonu), 300ms debounce, `sessions.list.query`.
+- **Filtre çipleri (yatay kaydırılır):** Tümü · Canlı · Yazıp Sildi · Gönderdi · Sesli · Gruplar.
+  "Canlı" seçiliyken yalnızca açık oturumlar.
+- **Canlı şerit:** açık oturum varsa listenin üstünde, yatay kaydırılan küçük kartlar (avatar + isim + noktalar), AccentCyan nabızlı kenarlık.
+- **Gün başlıkları:** labelSmall büyük harf, "BUGÜN", "DÜN", "25 KASIM", yapışkan (sticky).
+- **Oturum kartı (SessionCard):**
+  ```
+  [Avatar 40]  Mehmet                    21:42
+               [● Yazıp sildi]  14 sn yazdı · 3 sinyal
+  ```
+  Grup: isim satırı "Ahmet" + altında amber `Groups` ikonu ile "Aile Grubu" (bodySmall, AccentAmber).
+  Canlı oturumda sağ üstte zaman yerine animasyonlu noktalar, durum pill'i AccentCyan "Yazıyor…", süre canlı sayar (1 sn tik).
+  Dokununca: Oturum detay alt sayfası (mobil `ModalBottomSheet`, masaüstü sağ panel): başlangıç, bitiş, süre, sinyal sayısı,
+  durum ve neden ("Durdu, mesaj gelmedi" / "25 sn sinyal yok" / "Bağlantı koptu"), "Bu kişinin geçmişi" butonu,
+  "Bu kişi için kural" kısayolu, "Kaydı sil".
+  Uzun basma / sağ tık: "Kişiye kural koy", "Sil".
+- **Sayfalama:** `before` imleciyle sonsuz kaydırma, 50'şer.
+- **Boş durum:** ikon `Visibility`, "Henüz kimse yazmadı", "Biri sana yazmaya başladığında burada göreceksin."
+- **Hata durumu:** kart, AccentRed kenarlık, "Çekirdeğe bağlanılamadı" + "Tekrar dene".
+
+### 3.2 Kişiler
+- Başlık "Kişiler" + alt satır "142 kişi · 18 grup".
+- Arama + segment çipleri: Kişiler · Gruplar · Kurallı (yalnızca kuralı olanlar).
+- Sıralama menüsü (sağ üst `Sort` ikonu): En çok yazıp silen · İsim · Son yazma.
+- **Satır:** Avatar 40 · İsim (titleMedium) · alt satır "12 kez yazıp sildi · son: dün 23:10" · sağda mod pill'i:
+  `all` → AccentCyan "Her şey", `ghost` → AccentRed "Sadece silme", `log` → TextMuted "Sessiz kayıt",
+  `off` → StrokeSubtle zeminli "Kapalı"; kuralsızsa pill yok (varsayılan geçerli). VIP ise isim yanında AccentAmber `Star` 14dp.
+- **Kişi/Grup detayı:**
+  - Üst: Avatar 64, isim, telefon (maskesiz, yalnızca yerel), grupsa katılımcı sayısı.
+  - **İstatistik kutuları (2×2 ızgara, BgSurfaceAlt, 12dp köşe):** Yazıp sildi (AccentRed) · Gönderdi (AccentGreen) · Ort. yazma süresi · En uzun yazma.
+  - **Saat dağılımı:** 24 sütunlu çubuk grafik (Canvas), sütun AccentCyan, en yüksek sütun AccentBlue, x ekseni 0/6/12/18, yükseklik 96dp.
+  - **Kural kartı:** "Bildirim modu" segmentli seçici (4 seçenek: Her şey / Sadece silme / Sessiz kayıt / Kapalı) +
+    "Varsayılanı kullan" bağlantısı + "VIP (sessiz saatlerde de bildir)" anahtarı.
+    Grupta ek: "Katılımcı kuralları" listesi (katılımcı başına mod), "Katılımcı ekle" → `groups.participants` seçici.
+  - Bu kişinin oturum listesi (SessionCard, sayfalı).
+
+### 3.3 Kurallar
+Kartlar halinde, her kart başlıklı (titleMedium) ve açıklamalı (bodySmall):
+1. **Varsayılan modlar:** "Birebir sohbetler" segment (vars. Her şey), "Gruplar" segment (vars. Sadece silme),
+   "Kişi kuralları gruplarda da geçerli" anahtarı.
+2. **Sessiz saatler:** anahtar, başlangıç/bitiş saat seçici (mobil TimePicker diyaloğu, masaüstü aynı Compose diyaloğu),
+   gün çipleri Pt Sa Ça Pe Cu Ct Pz. Alt not: "VIP kişiler sessiz saatleri deler."
+3. **Duraklat:** butonlar 30 dk · 1 saat · 8 saat · Yarına kadar; duraklatılmışsa "Devam et" (AccentGreen).
+4. **Hız sınırı:** kaydırıcı 1–20, "Bir kişiden 10 dakikada en fazla 6 bildirim".
+5. **Sesli kayıt bildirimleri:** anahtar.
+6. **Algılama hassasiyeti (gelişmiş, katlanır):** Vazgeçme süresi (10–60 sn, vars. 25), Gönderme toleransı (2–15 sn, vars. 6),
+   En kısa yazma (0.5–5 sn, vars. 1.5), Geç mesaj düzeltmesi (5–60 sn, vars. 20). "Varsayılana dön" metin butonu.
+7. **Kural listesi:** tüm özel kurallar (kişi/grup/katılımcı), satırda hedef + mod pill'i + sil ikonu. Boşsa "Özel kural yok".
+
+### 3.4 Ayarlar
+1. **Bağlantı kartı:** durum pill'i, bağlı hesap adı ve maskeli numara, "Bağlı cihaz olarak çalışıyor" açıklaması,
+   "Çıkış yap" (AccentRed kenarlıklı, onay diyaloğu: "Bu cihazın WhatsApp bağlantısı kaldırılacak").
+2. **Gizlilik rehberi kartı (AccentAmber kenarlık 0.5):** başlık "Çevrimiçi görünmemek için", 3 numaralı adım
+   (WhatsApp → Ayarlar → Gizlilik → Son görülme ve çevrimiçi → "Hiç kimse" → Çevrimiçi: "Son görülme ile aynı").
+3. **Bildirimler:** Ses anahtarı, "Deneme bildirimi gönder" (typing ve ghost), Android'de "Bildirim kanallarını aç".
+4. **Arka plan:** Android: "Pil optimizasyonunu kapat" (durumu yeşil/kırmızı pill ile), "Otomatik başlatma" (üretici ayarına yönlendirme).
+   Masaüstü: "Bilgisayar açılınca başlat" anahtarı (`settings.autostart`), "Arka plan servisi: çalışıyor (PID 1234)".
+5. **Veri:** Tutma süresi (30/90/180/365 gün, Sınırsız), "Dışa aktar (JSON / CSV)", "Tüm geçmişi sil" (AccentRed, onay).
+6. **Hakkında:** sürüm, çekirdek sürümü, "Resmi WhatsApp uygulaması değildir" uyarısı, GitHub bağlantısı.
+
+### 3.5 Eşleştirme (Onboarding)
+Tam ekran, ortalanmış en fazla 480dp sütun.
+1. **Hoş geldin:** uygulama logosu (64dp, AccentCyan kalem + konuşma balonu), "Who Writes", "Sana kim yazıyor, kim yazıp siliyor, anında öğren."
+   Uyarı kartı (AccentAmber): resmi olmayan istemci, hesap riski, verilerin cihazda kaldığı. Buton "Başlayalım".
+2. **Yöntem seçimi:** iki büyük kart: "QR kod ile" (masaüstünde önerilen, `QrCode2` ikonu) · "Telefon numarası ile" (Android'de önerilen, `Dialpad`).
+3. **QR:** 260dp beyaz zeminli QR (Compose ile çizilir, harici görsel yok), altında adımlar:
+   "WhatsApp → Bağlı cihazlar → Cihaz bağla → QR'ı okut". QR her yenilendiğinde yumuşak geçiş. Yükleniyor: skeleton.
+4. **Kod:** ülke kodu + numara alanı (placeholder "905xxxxxxxxx"), "Kod al" → büyük `pairCode` "ABCD-EFGH",
+   "Kopyala" butonu, adımlar: "WhatsApp bildirimi açılacak → Telefon numarasıyla bağlan → kodu gir".
+5. **Başarılı:** AccentGreen `CheckCircle` 64dp, "Bağlandı! Kişilerin yükleniyor…", ardından gizlilik rehberi ve
+   (Android) bildirim izni + pil optimizasyonu adımları, sonra Akış.
+
+## 4. Bildirimler (OS)
+
+| Tür | Başlık | Gövde | Android kanal | Öncelik |
+|---|---|---|---|---|
+| typing | "✍️ Mehmet yazıyor…" / "✍️ Ahmet · Aile Grubu" | "Şu an sana yazıyor" / grup: "Grupta yazıyor" | `typing` (HIGH, kısa titreşim) | yüksek |
+| typing audio | "🎙️ Mehmet ses kaydediyor…" | — | `typing` | yüksek |
+| ghost | "👀 Mehmet yazdı ama göndermedi" | "14 sn yazdı · 21:42" | `ghost` (HIGH, varsayılan ses) | yüksek |
+| ghost audio | "🎙️ Mehmet ses kaydetti ama göndermedi" | "8 sn kayıt · 21:42" | `ghost` | yüksek |
+| health | "Who Writes bağlantısı koptu" | "Yeniden bağlanmaya çalışılıyor" / "Yeniden eşleştirmen gerekiyor" | `health` (DEFAULT) | normal |
+| servis (Android FGS) | "Who Writes dinliyor" | "Bugün 12 · Yazıp silen 4" | `service` (MIN, sessiz) | düşük |
+
+Android bildirim küçük ikonu: tek renkli kalem vektörü; renk AccentCyan. Dokunma: uygulamada ilgili kişinin detayını açar (deep link `whowrites://contact/<id>`).
+Bildirim eylem butonları (yalnızca Android): typing ve ghost için "WhatsApp'ı aç" (com.whatsapp / com.whatsapp.w4b başlatır)
+ve "Bu kişiyi sustur" (`rules.set{contactId, mode:"log"}` — grupta `groupId` ile birlikte; geri alma Kişiler ekranından).
+
+## 5. Erişilebilirlik ve metin
+
+- Tüm ikon butonlarında `contentDescription`.
+- En küçük dokunma alanı 48dp (mobil), masaüstünde hover durumu: zemin BgSurfaceAlt.
+- Metinler `strings` kaynağında (Compose Resources), dil: Türkçe (varsayılan) + İngilizce.
+- Kontrast: TextMuted/BgSurface ≥ 4.5:1 sağlanıyor (NR'de doğrulanmış palet).
+- Masaüstü klavye: Ctrl+F arama, Ctrl+1..4 sekmeler, Esc detayı kapatır.
+
+## 6. Uygulama ikonu
+
+Yuvarlatılmış kare (22% köşe), zemin `#0B0F17`→`#131926` dikey degrade, ortada AccentCyan konuşma balonu,
+içinde üç nokta (sol iki AccentCyan, sağdaki AccentRed — "yazıp sildi" imi). SVG kaynak `app/shared/src/commonMain/composeResources/drawable/logo.xml`;
+Android adaptive icon, Linux 256 PNG, Windows .ico (16–256) üretilir.
