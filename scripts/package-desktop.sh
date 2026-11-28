@@ -7,7 +7,7 @@ RESOURCES_DIR="$APP_DIR/desktopApp/resources"
 DIST_DIR="$ROOT_DIR/dist"
 PACKAGES_DIR="$DIST_DIR/packages"
 BUILD_CORE_SCRIPT="$ROOT_DIR/scripts/build-desktop.sh"
-APP_VERSION="${APP_VERSION:-2.0.0}"
+APP_VERSION="${APP_VERSION:-$(grep -oE 'appVersion = "[^"]+"' "$(dirname "$0")/../app/desktopApp/build.gradle.kts" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")}"
 
 SKIP_CORE=0
 
