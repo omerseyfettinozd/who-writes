@@ -1,0 +1,55 @@
+package io.whowrites.util
+
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.Month
+import kotlinx.datetime.TimeZone
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class TimeFormatTest {
+
+    @Test
+    fun formatsDurationsInTurkishAndEnglish() {
+        assertEquals("0 sn", formatDuration(0L))
+        assertEquals("< 1 sn", formatDuration(450L))
+        assertEquals("14 sn", formatDuration(14_000L))
+        assertEquals("2 dk 5 sn", formatDuration(125_000L))
+        assertEquals("2 dk", formatDuration(120_000L))
+        assertEquals("1 sa 2 dk", formatDuration(3_720_000L))
+
+        assertEquals("14s", formatDuration(14_000L, isEnglish = true))
+        assertEquals("2m 5s", formatDuration(125_000L, isEnglish = true))
+    }
+
+    @Test
+    fun formatsDayHeadersAndClockTime() {
+        val today = LocalDate(2026, Month.NOVEMBER, 28)
+        assertEquals("BUGÜN", formatDayHeader(today, today))
+        assertEquals("DÜN", formatDayHeader(LocalDate(2026, Month.NOVEMBER, 27), today))
+        assertEquals("25 KASIM", formatDayHeader(LocalDate(2026, Month.NOVEMBER, 25), today))
+        assertEquals("25 KASIM 2025", formatDayHeader(LocalDate(2025, Month.NOVEMBER, 25), today))
+
+        assertEquals("TODAY", formatDayHeader(today, today, isEnglish = true))
+        assertEquals("YESTERDAY", formatDayHeader(LocalDate(2026, Month.NOVEMBER, 27), today, isEnglish = true))
+        assertEquals("25 NOVEMBER", formatDayHeader(LocalDate(2026, Month.NOVEMBER, 25), today, isEnglish = true))
+
+        // 2026-11-28T21:42:00Z -> UTC = 21:42
+        val epochMs = 1_795_815_720_000L
+        assertEquals("21:42", formatClockTime(epochMs, TimeZone.UTC))
+    }
+
+    @Test
+    fun masksPhoneAndParsesDeepLinks() {
+        assertEquals("9055******67", maskPhone("905551234567"))
+
+        val jid = "905551234567@s.whatsapp.net"
+        val encoded = encodeRouteParam(jid)
+        assertEquals(jid, decodeRouteParam(encoded))
+
+        assertEquals(jid, parseDeepLinkContactId("whowrites://contact/$encoded"))
+        assertEquals(jid, parseDeepLinkContactId("whowrites://contact/$jid"))
+        assertNull(parseDeepLinkContactId("https://example.com/contact/1"))
+        assertNull(parseDeepLinkContactId("whowrites://contact/"))
+    }
+}

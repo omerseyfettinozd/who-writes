@@ -1,0 +1,336 @@
+package io.whowrites.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.whowrites.core.ClientConnection
+import io.whowrites.core.CoreApi
+import io.whowrites.core.CoreEvent
+import io.whowrites.model.Overview
+import io.whowrites.model.Rule
+import io.whowrites.model.Session
+import io.whowrites.model.SessionMedia
+import io.whowrites.model.SessionState
+import io.whowrites.util.systemNowMs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+enum class FeedFilter(val apiValue: String) {
+    ALL("all"),
+    LIVE("live"),
+    GHOST("ghost"),
+    SENT("sent"),
+    AUDIO("audio"),
+    GROUPS("groups"),
+}
+
+data class FeedUiState(
+    val items: List<Session> = emptyList(),
+    val liveSessions: List<Session> = emptyList(),
+    val filter: FeedFilter = FeedFilter.ALL,
+    val query: String = "",
+    val overview: Overview? = null,
+    val nextBefore: Long? = null,
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val error: String? = null,
+    val selectedSessionId: String? = null,
+    val nowMs: Long = 0L,
+) {
+    val selectedSession: Session?
+        get() = selectedSessionId?.let { id ->
+            items.firstOrNull { it.id == id } ?: liveSessions.firstOrNull { it.id == id }
+        }
+}
+
+class FeedViewModel(
+    private val api: CoreApi,
+    private val clock: () -> Long = ::systemNowMs,
+    scope: CoroutineScope? = null,
+) : ViewModel() {
+
+    private val vmScope: CoroutineScope = scope ?: viewModelScope
+
+    private val _uiState = MutableStateFlow(FeedUiState(nowMs = clock()))
+    val uiState: StateFlow<FeedUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
+    private var searchDebounceJob: Job? = null
+    private var liveTickerJob: Job? = null
+
+    init {
+        observeConnection()
+        observeEvents()
+        if (api.connection.value is ClientConnection.Connected) {
+            refresh()
+        }
+    }
+
+    private fun observeConnection() {
+        vmScope.launch {
+            api.connection.collect { conn ->
+                if (conn is ClientConnection.Connected) {
+                    refresh()
+                } else if (conn is ClientConnection.Failed) {
+                    _uiState.update { it.copy(isLoading = false, error = conn.reason) }
+                }
+            }
+        }
+    }
+
+    private fun observeEvents() {
+        vmScope.launch {
+            api.events.collect { event ->
+                when (event) {
+                    is CoreEvent.SessionUpsert -> handleSessionUpsert(event.session)
+                    is CoreEvent.ContactsChanged -> refresh()
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    fun setFilter(filter: FeedFilter) {
+        if (_uiState.value.filter == filter) return
+        _uiState.update { it.copy(filter = filter, nextBefore = null) }
+        loadInitial()
+    }
+
+    fun setQuery(query: String) {
+        _uiState.update { it.copy(query = query) }
+        searchDebounceJob?.cancel()
+        searchDebounceJob = vmScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            loadInitial()
+        }
+    }
+
+    fun selectSession(sessionId: String?) {
+        _uiState.update { it.copy(selectedSessionId = sessionId) }
+    }
+
+    fun refresh() {
+        loadInitial()
+        refreshOverview()
+        refreshLiveSessions()
+    }
+
+    fun loadMore() {
+        val state = _uiState.value
+        val cursor = state.nextBefore ?: return
+        if (state.isLoading || state.isLoadingMore) return
+
+        vmScope.launch {
+            _uiState.update { it.copy(isLoadingMore = true) }
+            try {
+                val res = api.sessionsList(
+                    filter = state.filter.apiValue,
+                    query = state.query.trim().ifEmpty { null },
+                    before = cursor,
+                    limit = PAGE_SIZE,
+                )
+                _uiState.update { current ->
+                    val existingIds = current.items.mapTo(HashSet()) { it.id }
+                    val merged = current.items + res.items.filter { it.id !in existingIds }
+                    current.copy(
+                        items = merged.sortedByDescending { it.startedAt },
+                        nextBefore = res.nextBefore,
+                        isLoadingMore = false,
+                        error = null,
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingMore = false,
+                        error = e.message ?: "sessions.list failed",
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteSession(sessionId: String) {
+        vmScope.launch {
+            try {
+                api.sessionsDelete(ids = listOf(sessionId))
+                _uiState.update { state ->
+                    val updatedLive = state.liveSessions.filterNot { it.id == sessionId }
+                    state.copy(
+                        items = state.items.filterNot { it.id == sessionId },
+                        liveSessions = updatedLive,
+                        selectedSessionId = if (state.selectedSessionId == sessionId) null else state.selectedSessionId,
+                    )
+                }
+                syncLiveTicker()
+                refreshOverview()
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message ?: "sessions.delete failed") }
+            }
+        }
+    }
+
+    fun setQuickRuleForSession(session: Session, mode: String) {
+        vmScope.launch {
+            try {
+                val rule = if (session.isGroup) {
+                    Rule(groupId = session.chatId, contactId = session.senderId, mode = mode)
+                } else {
+                    Rule(groupId = "", contactId = session.senderId, mode = mode)
+                }
+                api.rulesSet(rule)
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message ?: "rules.set failed") }
+            }
+        }
+    }
+
+    private fun loadInitial() {
+        loadJob?.cancel()
+        loadJob = vmScope.launch {
+            val current = _uiState.value
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            try {
+                val res = api.sessionsList(
+                    filter = current.filter.apiValue,
+                    query = current.query.trim().ifEmpty { null },
+                    limit = PAGE_SIZE,
+                )
+                val sorted = res.items.sortedByDescending { it.startedAt }
+                _uiState.update { state ->
+                    val openFromPage = sorted.filter { it.isOpen }
+                    val mergedLive = if (state.filter == FeedFilter.ALL && state.query.isBlank()) {
+                        openFromPage
+                    } else {
+                        mergeLiveList(state.liveSessions, openFromPage)
+                    }
+                    state.copy(
+                        items = sorted,
+                        liveSessions = mergedLive,
+                        nextBefore = res.nextBefore,
+                        isLoading = false,
+                        error = null,
+                        nowMs = clock(),
+                    )
+                }
+                syncLiveTicker()
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "sessions.list failed",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun refreshLiveSessions() {
+        vmScope.launch {
+            runCatching {
+                api.sessionsList(filter = FeedFilter.LIVE.apiValue, limit = PAGE_SIZE)
+            }.onSuccess { res ->
+                val open = res.items.filter { it.isOpen }.sortedByDescending { it.startedAt }
+                _uiState.update { it.copy(liveSessions = open, nowMs = clock()) }
+                syncLiveTicker()
+            }
+        }
+    }
+
+    private fun refreshOverview() {
+        vmScope.launch {
+            runCatching { api.statsOverview() }
+                .onSuccess { overview ->
+                    _uiState.update { it.copy(overview = overview) }
+                }
+        }
+    }
+
+    private fun handleSessionUpsert(session: Session) {
+        _uiState.update { state ->
+            val nextLive = if (session.isOpen) {
+                (state.liveSessions.filterNot { it.id == session.id } + session)
+                    .sortedByDescending { it.startedAt }
+            } else {
+                state.liveSessions.filterNot { it.id == session.id }
+            }
+
+            val matches = matchesFilterAndQuery(session, state.filter, state.query)
+            val withoutOld = state.items.filterNot { it.id == session.id }
+            val nextItems = if (matches) {
+                (withoutOld + session).sortedByDescending { it.startedAt }
+            } else {
+                withoutOld
+            }
+
+            state.copy(
+                items = nextItems,
+                liveSessions = nextLive,
+                nowMs = clock(),
+            )
+        }
+        syncLiveTicker()
+        refreshOverview()
+    }
+
+    private fun matchesFilterAndQuery(
+        session: Session,
+        filter: FeedFilter,
+        query: String,
+    ): Boolean {
+        val filterMatch = when (filter) {
+            FeedFilter.ALL -> true
+            FeedFilter.LIVE -> session.isOpen
+            FeedFilter.GHOST -> session.state == SessionState.ABANDONED
+            FeedFilter.SENT -> session.state == SessionState.SENT
+            FeedFilter.AUDIO -> session.media == SessionMedia.AUDIO || session.media == SessionMedia.MIXED
+            FeedFilter.GROUPS -> session.isGroup
+        }
+        if (!filterMatch) return false
+
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return true
+        return session.senderName.lowercase().contains(q) ||
+            session.chatName.lowercase().contains(q) ||
+            session.senderId.lowercase().contains(q) ||
+            session.chatId.lowercase().contains(q)
+    }
+
+    private fun mergeLiveList(existing: List<Session>, incoming: List<Session>): List<Session> {
+        val byId = LinkedHashMap<String, Session>()
+        for (s in existing) if (s.isOpen) byId[s.id] = s
+        for (s in incoming) if (s.isOpen) byId[s.id] = s
+        return byId.values.sortedByDescending { it.startedAt }
+    }
+
+    private fun syncLiveTicker() {
+        val hasOpen = _uiState.value.liveSessions.isNotEmpty() || _uiState.value.items.any { it.isOpen }
+        if (!hasOpen) {
+            liveTickerJob?.cancel()
+            liveTickerJob = null
+            return
+        }
+        if (liveTickerJob?.isActive == true) return
+        liveTickerJob = vmScope.launch {
+            while (isActive) {
+                delay(LIVE_TICK_MS)
+                val now = clock()
+                _uiState.update { it.copy(nowMs = now) }
+                val stillOpen = _uiState.value.liveSessions.isNotEmpty() || _uiState.value.items.any { it.isOpen }
+                if (!stillOpen) break
+            }
+        }
+    }
+
+    companion object {
+        const val PAGE_SIZE = 50
+        const val SEARCH_DEBOUNCE_MS = 300L
+        const val LIVE_TICK_MS = 1_000L
+    }
+}

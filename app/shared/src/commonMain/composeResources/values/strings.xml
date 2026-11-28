@@ -2,6 +2,16 @@
     <string name="app_name">Who Writes</string>
     <string name="action_cancel">İptal</string>
     <string name="action_clear_search">Aramayı temizle</string>
+    <string name="action_retry">Tekrar dene</string>
+    <string name="action_delete">Sil</string>
+    <string name="action_back">Geri</string>
+    <string name="action_close">Kapat</string>
+    <string name="action_copy">Kopyala</string>
+    <string name="action_copied">Kopyalandı</string>
+    <string name="action_confirm">Onayla</string>
+    <string name="action_continue">Devam et</string>
+    <string name="action_add">Ekle</string>
+
     <string name="state_composing">Yazıyor…</string>
     <string name="state_abandoned">Yazıp sildi</string>
     <string name="state_abandoned_audio">Ses kaydı · vazgeçti</string>
@@ -9,19 +19,241 @@
     <string name="state_sent_audio">Sesli gönderdi</string>
     <string name="state_blip">Kısa dokunuş</string>
     <string name="state_unknown">Bilinmiyor</string>
+
     <string name="mode_all">Her şey</string>
     <string name="mode_ghost">Sadece silme</string>
     <string name="mode_log">Sessiz kayıt</string>
     <string name="mode_off">Kapalı</string>
+
     <string name="nav_feed">Akış</string>
     <string name="nav_contacts">Kişiler</string>
     <string name="nav_rules">Kurallar</string>
     <string name="nav_settings">Ayarlar</string>
+
     <string name="status_listening">Dinliyor</string>
     <string name="status_connecting">Bağlanıyor</string>
     <string name="status_disconnected">Bağlantı yok</string>
     <string name="status_paused">Duraklatıldı</string>
+    <string name="status_paused_remaining">Duraklatıldı · %1$s</string>
+    <string name="status_logged_out">Oturum kapalı</string>
+
     <string name="search_placeholder">Kişi veya grup ara…</string>
     <string name="empty_feed_title">Henüz kimse yazmadı</string>
     <string name="empty_feed_subtitle">Biri sana yazmaya başladığında burada göreceksin.</string>
+    <string name="error_core_connection">Çekirdeğe bağlanılamadı</string>
+
+    <!-- Feed -->
+    <string name="feed_title">Yazma Akışı</string>
+    <string name="feed_summary">Bugün %1$d · Yazıp silen %2$d · Gönderen %3$d</string>
+    <string name="feed_filter_all">Tümü</string>
+    <string name="feed_filter_live">Canlı</string>
+    <string name="feed_filter_ghost">Yazıp Sildi</string>
+    <string name="feed_filter_sent">Gönderdi</string>
+    <string name="feed_filter_audio">Sesli</string>
+    <string name="feed_filter_groups">Gruplar</string>
+    <string name="feed_live_strip_title">Şu an yazanlar</string>
+    <string name="feed_typed_duration">%1$s yazdı</string>
+    <string name="feed_recorded_duration">%1$s kayıt</string>
+    <string name="feed_signals_count">%1$d sinyal</string>
+    <string name="feed_context_set_rule">Kişiye kural koy</string>
+    <string name="feed_detail_title">Oturum Detayı</string>
+    <string name="feed_detail_started">Başlangıç</string>
+    <string name="feed_detail_ended">Bitiş</string>
+    <string name="feed_detail_ongoing">Devam ediyor</string>
+    <string name="feed_detail_duration">Süre</string>
+    <string name="feed_detail_signals">Sinyal sayısı</string>
+    <string name="feed_detail_state">Durum</string>
+    <string name="feed_detail_reason">Neden</string>
+    <string name="feed_detail_contact_history">Bu kişinin geçmişi</string>
+    <string name="feed_detail_contact_rule">Bu kişi için kural</string>
+    <string name="feed_detail_delete">Kaydı sil</string>
+    <string name="feed_detail_delete_title">Kaydı sil</string>
+    <string name="feed_detail_delete_message">Bu yazma kaydı kalıcı olarak silinecek.</string>
+    <string name="feed_select_prompt_title">Bir oturum seç</string>
+    <string name="feed_select_prompt_subtitle">Detayları görmek için soldaki listeden bir oturuma tıkla.</string>
+    <string name="feed_resume_title">Bildirimleri devam ettir</string>
+    <string name="feed_resume_message">Duraklatma kaldırılsın ve bildirimler hemen devam etsin mi?</string>
+
+    <string name="reason_paused">Durdu, mesaj gelmedi</string>
+    <string name="reason_timeout">25 sn sinyal yok</string>
+    <string name="reason_disconnect">Bağlantı koptu</string>
+    <string name="reason_late_message">Geç mesaj geldi</string>
+    <string name="reason_none">—</string>
+
+    <!-- Contacts -->
+    <string name="contacts_title">Kişiler</string>
+    <string name="contacts_summary">%1$d kişi · %2$d grup</string>
+    <string name="contacts_segment_contacts">Kişiler</string>
+    <string name="contacts_segment_groups">Gruplar</string>
+    <string name="contacts_segment_rules">Kurallı</string>
+    <string name="contacts_sort_cd">Sırala</string>
+    <string name="contacts_sort_ghosts">En çok yazıp silen</string>
+    <string name="contacts_sort_name">İsim</string>
+    <string name="contacts_sort_last_typing">Son yazma</string>
+    <string name="contacts_row_ghosts">%1$d kez yazıp sildi</string>
+    <string name="contacts_row_ghosts_with_last">%1$d kez yazıp sildi · son: %2$s</string>
+    <string name="contacts_empty_title">Kişi bulunamadı</string>
+    <string name="contacts_empty_subtitle">Arama kriterine uyan kişi ya da grup yok.</string>
+    <string name="contacts_select_prompt_title">Bir kişi veya grup seç</string>
+    <string name="contacts_select_prompt_subtitle">İstatistikleri ve bildirim kurallarını görmek için soldan bir kayıt seç.</string>
+    <string name="contact_vip_cd">VIP kişi</string>
+
+    <!-- Contact Detail -->
+    <string name="contact_detail_participants_count">%1$d katılımcı</string>
+    <string name="contact_stat_ghost">Yazıp sildi</string>
+    <string name="contact_stat_sent">Gönderdi</string>
+    <string name="contact_stat_avg">Ort. yazma süresi</string>
+    <string name="contact_stat_longest">En uzun yazma</string>
+    <string name="contact_hour_distribution">Saat dağılımı</string>
+    <string name="contact_rule_card_title">Bildirim modu</string>
+    <string name="contact_rule_card_desc">Bu sohbet için özel bildirim davranışı belirle.</string>
+    <string name="contact_rule_use_default">Varsayılanı kullan</string>
+    <string name="contact_rule_vip">VIP (sessiz saatlerde de bildir)</string>
+    <string name="contact_group_participant_rules">Katılımcı kuralları</string>
+    <string name="contact_group_add_participant">Katılımcı ekle</string>
+    <string name="contact_group_no_participant_rules">Katılımcı bazlı kural yok.</string>
+    <string name="contact_group_pick_participant">Katılımcı seç</string>
+    <string name="contact_sessions_section">Geçmiş oturumlar</string>
+    <string name="contact_sessions_empty">Bu kayıt için henüz yazma oturumu yok.</string>
+
+    <!-- Rules -->
+    <string name="rules_title">Kurallar</string>
+    <string name="rules_defaults_title">Varsayılan modlar</string>
+    <string name="rules_defaults_desc">Özel kuralı olmayan sohbetler için geçerlidir.</string>
+    <string name="rules_default_dm">Birebir sohbetler</string>
+    <string name="rules_default_group">Gruplar</string>
+    <string name="rules_contact_in_groups">Kişi kuralları gruplarda da geçerli</string>
+
+    <string name="rules_quiet_title">Sessiz saatler</string>
+    <string name="rules_quiet_desc">Belirtilen saat aralığında bildirimler susturulur, kayıt sürer.</string>
+    <string name="rules_quiet_enable">Sessiz saatleri etkinleştir</string>
+    <string name="rules_quiet_start">Başlangıç</string>
+    <string name="rules_quiet_end">Bitiş</string>
+    <string name="rules_quiet_vip_note">VIP kişiler sessiz saatleri deler.</string>
+    <string name="rules_quiet_pick_time">Saat seç</string>
+    <string name="day_mon">Pt</string>
+    <string name="day_tue">Sa</string>
+    <string name="day_wed">Ça</string>
+    <string name="day_thu">Pe</string>
+    <string name="day_fri">Cu</string>
+    <string name="day_sat">Ct</string>
+    <string name="day_sun">Pz</string>
+
+    <string name="rules_pause_title">Duraklat</string>
+    <string name="rules_pause_desc">Bildirimleri geçici olarak durdurur, geçmiş kaydı sürer.</string>
+    <string name="rules_pause_30m">30 dk</string>
+    <string name="rules_pause_1h">1 saat</string>
+    <string name="rules_pause_8h">8 saat</string>
+    <string name="rules_pause_tomorrow">Yarına kadar</string>
+    <string name="rules_pause_active">Bildirimler duraklatıldı (%1$s kaldı)</string>
+
+    <string name="rules_rate_title">Hız sınırı</string>
+    <string name="rules_rate_desc">Aynı kişiden ardışık bildirim yağmurunu önler.</string>
+    <string name="rules_rate_label">Bir kişiden 10 dakikada en fazla %1$d bildirim</string>
+
+    <string name="rules_audio_title">Sesli kayıt bildirimleri</string>
+    <string name="rules_audio_desc">Sesli mesaj kaydedenler için bildirim gönder.</string>
+    <string name="rules_audio_switch">Sesli kayıt bildirimlerini aç</string>
+
+    <string name="rules_timing_title">Algılama hassasiyeti</string>
+    <string name="rules_timing_desc">Gelişmiş oturum zamanlayıcı ayarları.</string>
+    <string name="rules_timing_expire">Vazgeçme süresi</string>
+    <string name="rules_timing_grace">Gönderme toleransı</string>
+    <string name="rules_timing_min_ghost">En kısa yazma</string>
+    <string name="rules_timing_late">Geç mesaj düzeltmesi</string>
+    <string name="rules_timing_reset">Varsayılana dön</string>
+    <string name="rules_timing_seconds">%1$d sn</string>
+    <string name="rules_timing_seconds_dec">%1$s sn</string>
+
+    <string name="rules_list_title">Kural listesi</string>
+    <string name="rules_list_desc">Kişi, grup ve grup içi katılımcılar için özel kurallar.</string>
+    <string name="rules_list_empty">Özel kural yok</string>
+    <string name="rules_delete_cd">Kuralı sil</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_connection_title">Bağlantı</string>
+    <string name="settings_connection_desc">Bağlı cihaz olarak çalışıyor</string>
+    <string name="settings_logout">Çıkış yap</string>
+    <string name="settings_logout_confirm_title">WhatsApp çıkış onayı</string>
+    <string name="settings_logout_confirm_message">Bu cihazın WhatsApp bağlantısı kaldırılacak</string>
+
+    <string name="privacy_title">Çevrimiçi görünmemek için</string>
+    <string name="privacy_desc">Bağlı cihaz çevrimiçi sinyal dinler; gizlilik ayarını kısıtlaman önerilir.</string>
+    <string name="privacy_step_1">1. WhatsApp → Ayarlar → Gizlilik menüsünü aç.</string>
+    <string name="privacy_step_2">2. Son görülme ve çevrimiçi → Son görülme: "Hiç kimse" seç.</string>
+    <string name="privacy_step_3">3. Çevrimiçi: "Son görülme ile aynı" olarak ayarla.</string>
+    <string name="privacy_open_whatsapp">WhatsApp\'ı aç</string>
+
+    <string name="settings_notifications_title">Bildirimler</string>
+    <string name="settings_notifications_desc">Ses ve sistem bildirim kanallarını yönet.</string>
+    <string name="settings_sound_switch">Bildirim sesi</string>
+    <string name="settings_test_typing">Deneme: Yazıyor</string>
+    <string name="settings_test_ghost">Deneme: Yazıp sildi</string>
+    <string name="settings_test_sent">Deneme bildirimi gönderildi</string>
+    <string name="settings_open_channels">Bildirim kanallarını aç</string>
+
+    <string name="settings_background_title">Arka plan</string>
+    <string name="settings_background_desc">Uygulama kapalıyken algılamanın kesilmemesi için.</string>
+    <string name="settings_battery_title">Pil optimizasyonunu kapat</string>
+    <string name="settings_battery_exempt">Muaf</string>
+    <string name="settings_battery_restricted">Kısıtlı</string>
+    <string name="settings_autostart_android">Otomatik başlatma</string>
+    <string name="settings_autostart_android_desc">Üretici pil ve arka plan ayarlarını aç.</string>
+    <string name="settings_autostart_desktop">Bilgisayar açılınca başlat</string>
+    <string name="settings_daemon_status">Arka plan servisi: %1$s</string>
+    <string name="settings_daemon_unknown">durum bilinmiyor</string>
+
+    <string name="settings_data_title">Veri</string>
+    <string name="settings_data_desc">Tüm veriler yalnızca bu cihazda saklanır.</string>
+    <string name="settings_retention_label">Tutma süresi</string>
+    <string name="settings_retention_days">%1$d gün</string>
+    <string name="settings_retention_unlimited">Sınırsız</string>
+    <string name="settings_export_json">Dışa aktar (JSON)</string>
+    <string name="settings_export_csv">Dışa aktar (CSV)</string>
+    <string name="settings_export_saved">Dışa aktarıldı: %1$s</string>
+    <string name="settings_export_ready">Dışa aktarma hazır</string>
+    <string name="settings_delete_all">Tüm geçmişi sil</string>
+    <string name="settings_delete_all_title">Tüm geçmişi sil</string>
+    <string name="settings_delete_all_message">Kayıtlı tüm yazma geçmişi kalıcı olarak silinecek. Bu işlem geri alınamaz.</string>
+    <string name="settings_delete_all_done">%1$d kayıt silindi</string>
+
+    <string name="settings_about_title">Hakkında</string>
+    <string name="settings_version_app">Uygulama sürümü: %1$s</string>
+    <string name="settings_version_core">Çekirdek sürümü: %1$s</string>
+    <string name="settings_unofficial_notice">Resmi WhatsApp uygulaması değildir. Üçüncü parti bağlı cihaz protokolü kullanır; kullanım sorumluluğu kullanıcıya aittir.</string>
+    <string name="settings_github">GitHub Deposu</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_tagline">Sana kim yazıyor, kim yazıp siliyor, anında öğren.</string>
+    <string name="onboarding_warning_title">Önemli uyarı</string>
+    <string name="onboarding_warning_body">Who Writes resmi bir WhatsApp istemcisi değildir; bağlı cihaz protokolü kullanır ve hesap riski taşıyabilir. Mesaj içerikleri okunmaz ve hiçbir veri cihaz dışına gönderilmez.</string>
+    <string name="onboarding_start">Başlayalım</string>
+    <string name="onboarding_method_title">Eşleştirme yöntemi seç</string>
+    <string name="onboarding_method_subtitle">WhatsApp hesabını bağlı cihaz olarak ekle.</string>
+    <string name="onboarding_recommended">Önerilen</string>
+    <string name="onboarding_method_qr">QR kod ile</string>
+    <string name="onboarding_method_qr_desc">Telefonundan WhatsApp kamerası ile QR kodu okut.</string>
+    <string name="onboarding_method_code">Telefon numarası ile</string>
+    <string name="onboarding_method_code_desc">8 haneli tek seferlik kod ile telefonundan eşleştir.</string>
+    <string name="onboarding_qr_title">QR kodu okut</string>
+    <string name="onboarding_qr_steps">WhatsApp → Bağlı cihazlar → Cihaz bağla → QR\'ı okut</string>
+    <string name="onboarding_qr_loading">QR kod hazırlanıyor…</string>
+    <string name="onboarding_code_title">Telefon numarası ile bağla</string>
+    <string name="onboarding_code_hint">905xxxxxxxxx</string>
+    <string name="onboarding_code_label">Ülke kodu ile telefon numaran</string>
+    <string name="onboarding_code_get">Kod al</string>
+    <string name="onboarding_code_steps">WhatsApp bildirimi açılacak → Telefon numarasıyla bağlan → kodu gir</string>
+    <string name="onboarding_code_invalid_phone">Lütfen ülke kodu ile geçerli bir numara gir (örn. 905xxxxxxxxx).</string>
+    <string name="onboarding_success_title">Bağlandı!</string>
+    <string name="onboarding_success_subtitle">Kişilerin yükleniyor…</string>
+    <string name="onboarding_permissions_title">Son adımlar</string>
+    <string name="onboarding_permissions_subtitle">Anlık bildirimlerin kesintisiz gelmesi için aşağıdaki izinleri ver.</string>
+    <string name="onboarding_perm_notification">Bildirim izni ver</string>
+    <string name="onboarding_perm_battery">Pil optimizasyonunu kapat</string>
+    <string name="onboarding_finish">Akışa geç</string>
+
+    <!-- Date / Time -->
+    <string name="date_today">Bugün</string>
+    <string name="date_yesterday">Dün</string>
 </resources>

@@ -2,6 +2,16 @@
     <string name="app_name">Who Writes</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_clear_search">Clear search</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_back">Back</string>
+    <string name="action_close">Close</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_add">Add</string>
+
     <string name="state_composing">Typing…</string>
     <string name="state_abandoned">Typed &amp; deleted</string>
     <string name="state_abandoned_audio">Voice note · abandoned</string>
@@ -9,19 +19,241 @@
     <string name="state_sent_audio">Voice note sent</string>
     <string name="state_blip">Brief tap</string>
     <string name="state_unknown">Unknown</string>
+
     <string name="mode_all">Everything</string>
     <string name="mode_ghost">Deleted only</string>
     <string name="mode_log">Silent log</string>
     <string name="mode_off">Off</string>
+
     <string name="nav_feed">Feed</string>
     <string name="nav_contacts">Contacts</string>
     <string name="nav_rules">Rules</string>
     <string name="nav_settings">Settings</string>
+
     <string name="status_listening">Listening</string>
     <string name="status_connecting">Connecting</string>
     <string name="status_disconnected">Disconnected</string>
     <string name="status_paused">Paused</string>
+    <string name="status_paused_remaining">Paused · %1$s</string>
+    <string name="status_logged_out">Logged out</string>
+
     <string name="search_placeholder">Search contact or group…</string>
     <string name="empty_feed_title">Nobody has typed yet</string>
     <string name="empty_feed_subtitle">When someone starts typing to you, it will appear here.</string>
+    <string name="error_core_connection">Could not connect to core</string>
+
+    <!-- Feed -->
+    <string name="feed_title">Typing Feed</string>
+    <string name="feed_summary">Today %1$d · Abandoned %2$d · Sent %3$d</string>
+    <string name="feed_filter_all">All</string>
+    <string name="feed_filter_live">Live</string>
+    <string name="feed_filter_ghost">Abandoned</string>
+    <string name="feed_filter_sent">Sent</string>
+    <string name="feed_filter_audio">Voice</string>
+    <string name="feed_filter_groups">Groups</string>
+    <string name="feed_live_strip_title">Typing right now</string>
+    <string name="feed_typed_duration">Typed %1$s</string>
+    <string name="feed_recorded_duration">Recorded %1$s</string>
+    <string name="feed_signals_count">%1$d signals</string>
+    <string name="feed_context_set_rule">Set rule for contact</string>
+    <string name="feed_detail_title">Session Details</string>
+    <string name="feed_detail_started">Started</string>
+    <string name="feed_detail_ended">Ended</string>
+    <string name="feed_detail_ongoing">Ongoing</string>
+    <string name="feed_detail_duration">Duration</string>
+    <string name="feed_detail_signals">Signal count</string>
+    <string name="feed_detail_state">State</string>
+    <string name="feed_detail_reason">Reason</string>
+    <string name="feed_detail_contact_history">Contact history</string>
+    <string name="feed_detail_contact_rule">Rule for contact</string>
+    <string name="feed_detail_delete">Delete record</string>
+    <string name="feed_detail_delete_title">Delete record</string>
+    <string name="feed_detail_delete_message">This typing session record will be permanently deleted.</string>
+    <string name="feed_select_prompt_title">Select a session</string>
+    <string name="feed_select_prompt_subtitle">Pick a typing session from the list to inspect its details.</string>
+    <string name="feed_resume_title">Resume notifications</string>
+    <string name="feed_resume_message">Clear the pause and resume notifications right away?</string>
+
+    <string name="reason_paused">Stopped, no message sent</string>
+    <string name="reason_timeout">No signal for 25s</string>
+    <string name="reason_disconnect">Connection dropped</string>
+    <string name="reason_late_message">Late message arrived</string>
+    <string name="reason_none">—</string>
+
+    <!-- Contacts -->
+    <string name="contacts_title">Contacts</string>
+    <string name="contacts_summary">%1$d contacts · %2$d groups</string>
+    <string name="contacts_segment_contacts">Contacts</string>
+    <string name="contacts_segment_groups">Groups</string>
+    <string name="contacts_segment_rules">With rules</string>
+    <string name="contacts_sort_cd">Sort</string>
+    <string name="contacts_sort_ghosts">Most abandoned</string>
+    <string name="contacts_sort_name">Name</string>
+    <string name="contacts_sort_last_typing">Last typed</string>
+    <string name="contacts_row_ghosts">Abandoned %1$d times</string>
+    <string name="contacts_row_ghosts_with_last">Abandoned %1$d times · last: %2$s</string>
+    <string name="contacts_empty_title">No contacts found</string>
+    <string name="contacts_empty_subtitle">No contact or group matches your query.</string>
+    <string name="contacts_select_prompt_title">Select a contact or group</string>
+    <string name="contacts_select_prompt_subtitle">Pick an entry on the left to inspect stats and notification rules.</string>
+    <string name="contact_vip_cd">VIP contact</string>
+
+    <!-- Contact Detail -->
+    <string name="contact_detail_participants_count">%1$d participants</string>
+    <string name="contact_stat_ghost">Abandoned</string>
+    <string name="contact_stat_sent">Sent</string>
+    <string name="contact_stat_avg">Avg. typing</string>
+    <string name="contact_stat_longest">Longest typing</string>
+    <string name="contact_hour_distribution">Hourly distribution</string>
+    <string name="contact_rule_card_title">Notification mode</string>
+    <string name="contact_rule_card_desc">Override notification behavior for this chat.</string>
+    <string name="contact_rule_use_default">Use default</string>
+    <string name="contact_rule_vip">VIP (notify during quiet hours)</string>
+    <string name="contact_group_participant_rules">Participant rules</string>
+    <string name="contact_group_add_participant">Add participant</string>
+    <string name="contact_group_no_participant_rules">No participant rules yet.</string>
+    <string name="contact_group_pick_participant">Pick participant</string>
+    <string name="contact_sessions_section">Session history</string>
+    <string name="contact_sessions_empty">No typing sessions recorded yet.</string>
+
+    <!-- Rules -->
+    <string name="rules_title">Rules</string>
+    <string name="rules_defaults_title">Default modes</string>
+    <string name="rules_defaults_desc">Applied to chats without a custom rule.</string>
+    <string name="rules_default_dm">Direct chats</string>
+    <string name="rules_default_group">Groups</string>
+    <string name="rules_contact_in_groups">Apply contact rules in groups</string>
+
+    <string name="rules_quiet_title">Quiet hours</string>
+    <string name="rules_quiet_desc">Suppresses notifications during this window while logging continues.</string>
+    <string name="rules_quiet_enable">Enable quiet hours</string>
+    <string name="rules_quiet_start">Start</string>
+    <string name="rules_quiet_end">End</string>
+    <string name="rules_quiet_vip_note">VIP contacts bypass quiet hours.</string>
+    <string name="rules_quiet_pick_time">Pick time</string>
+    <string name="day_mon">Mo</string>
+    <string name="day_tue">Tu</string>
+    <string name="day_wed">We</string>
+    <string name="day_thu">Th</string>
+    <string name="day_fri">Fr</string>
+    <string name="day_sat">Sa</string>
+    <string name="day_sun">Su</string>
+
+    <string name="rules_pause_title">Pause</string>
+    <string name="rules_pause_desc">Temporarily mute notifications while logging continues.</string>
+    <string name="rules_pause_30m">30 min</string>
+    <string name="rules_pause_1h">1 hour</string>
+    <string name="rules_pause_8h">8 hours</string>
+    <string name="rules_pause_tomorrow">Until tomorrow</string>
+    <string name="rules_pause_active">Notifications paused (%1$s left)</string>
+
+    <string name="rules_rate_title">Rate limit</string>
+    <string name="rules_rate_desc">Prevents notification floods from a single sender.</string>
+    <string name="rules_rate_label">At most %1$d notifications per person in 10 minutes</string>
+
+    <string name="rules_audio_title">Voice note notifications</string>
+    <string name="rules_audio_desc">Notify when someone records a voice message.</string>
+    <string name="rules_audio_switch">Enable voice recording notifications</string>
+
+    <string name="rules_timing_title">Detection sensitivity</string>
+    <string name="rules_timing_desc">Advanced session timeout parameters.</string>
+    <string name="rules_timing_expire">Abandon timeout</string>
+    <string name="rules_timing_grace">Send grace period</string>
+    <string name="rules_timing_min_ghost">Minimum typing</string>
+    <string name="rules_timing_late">Late message correction</string>
+    <string name="rules_timing_reset">Reset to defaults</string>
+    <string name="rules_timing_seconds">%1$d s</string>
+    <string name="rules_timing_seconds_dec">%1$s s</string>
+
+    <string name="rules_list_title">Rule list</string>
+    <string name="rules_list_desc">Custom rules for contacts, groups, and group participants.</string>
+    <string name="rules_list_empty">No custom rules</string>
+    <string name="rules_delete_cd">Delete rule</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_connection_title">Connection</string>
+    <string name="settings_connection_desc">Running as a linked device</string>
+    <string name="settings_logout">Log out</string>
+    <string name="settings_logout_confirm_title">Confirm WhatsApp logout</string>
+    <string name="settings_logout_confirm_message">This device will be unlinked from WhatsApp</string>
+
+    <string name="privacy_title">To avoid appearing online</string>
+    <string name="privacy_desc">Linked devices listen to online presence; restricting privacy settings is recommended.</string>
+    <string name="privacy_step_1">1. Open WhatsApp → Settings → Privacy.</string>
+    <string name="privacy_step_2">2. Last seen and online → Last seen: choose "Nobody".</string>
+    <string name="privacy_step_3">3. Online: set to "Same as last seen".</string>
+    <string name="privacy_open_whatsapp">Open WhatsApp</string>
+
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_desc">Manage sound and system notification channels.</string>
+    <string name="settings_sound_switch">Notification sound</string>
+    <string name="settings_test_typing">Test: Typing</string>
+    <string name="settings_test_ghost">Test: Abandoned</string>
+    <string name="settings_test_sent">Test notification sent</string>
+    <string name="settings_open_channels">Open notification channels</string>
+
+    <string name="settings_background_title">Background</string>
+    <string name="settings_background_desc">Keep detection running when the app is closed.</string>
+    <string name="settings_battery_title">Disable battery optimization</string>
+    <string name="settings_battery_exempt">Exempt</string>
+    <string name="settings_battery_restricted">Restricted</string>
+    <string name="settings_autostart_android">Autostart</string>
+    <string name="settings_autostart_android_desc">Open manufacturer battery and autostart settings.</string>
+    <string name="settings_autostart_desktop">Launch on startup</string>
+    <string name="settings_daemon_status">Background service: %1$s</string>
+    <string name="settings_daemon_unknown">status unknown</string>
+
+    <string name="settings_data_title">Data</string>
+    <string name="settings_data_desc">All data stays solely on this device.</string>
+    <string name="settings_retention_label">Retention period</string>
+    <string name="settings_retention_days">%1$d days</string>
+    <string name="settings_retention_unlimited">Unlimited</string>
+    <string name="settings_export_json">Export (JSON)</string>
+    <string name="settings_export_csv">Export (CSV)</string>
+    <string name="settings_export_saved">Exported to: %1$s</string>
+    <string name="settings_export_ready">Export ready</string>
+    <string name="settings_delete_all">Delete all history</string>
+    <string name="settings_delete_all_title">Delete all history</string>
+    <string name="settings_delete_all_message">All recorded typing history will be permanently deleted. This cannot be undone.</string>
+    <string name="settings_delete_all_done">Deleted %1$d records</string>
+
+    <string name="settings_about_title">About</string>
+    <string name="settings_version_app">App version: %1$s</string>
+    <string name="settings_version_core">Core version: %1$s</string>
+    <string name="settings_unofficial_notice">Not an official WhatsApp application. Uses the third-party linked device protocol; use at your own discretion.</string>
+    <string name="settings_github">GitHub Repository</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_tagline">Know instantly who is typing to you — and who changed their mind.</string>
+    <string name="onboarding_warning_title">Important notice</string>
+    <string name="onboarding_warning_body">Who Writes is not an official WhatsApp client; it uses the linked device protocol and may carry account risk. Message contents are never stored and no data leaves your device.</string>
+    <string name="onboarding_start">Get started</string>
+    <string name="onboarding_method_title">Choose pairing method</string>
+    <string name="onboarding_method_subtitle">Link your WhatsApp account as a companion device.</string>
+    <string name="onboarding_recommended">Recommended</string>
+    <string name="onboarding_method_qr">With QR code</string>
+    <string name="onboarding_method_qr_desc">Scan the QR code from WhatsApp on your phone.</string>
+    <string name="onboarding_method_code">With phone number</string>
+    <string name="onboarding_method_code_desc">Pair from your phone using an 8-character one-time code.</string>
+    <string name="onboarding_qr_title">Scan QR code</string>
+    <string name="onboarding_qr_steps">WhatsApp → Linked devices → Link a device → Scan QR</string>
+    <string name="onboarding_qr_loading">Preparing QR code…</string>
+    <string name="onboarding_code_title">Link with phone number</string>
+    <string name="onboarding_code_hint">905xxxxxxxxx</string>
+    <string name="onboarding_code_label">Phone number with country code</string>
+    <string name="onboarding_code_get">Get code</string>
+    <string name="onboarding_code_steps">A WhatsApp notification will appear → Link with phone number → enter the code</string>
+    <string name="onboarding_code_invalid_phone">Please enter a valid number with country code (e.g. 905xxxxxxxxx).</string>
+    <string name="onboarding_success_title">Connected!</string>
+    <string name="onboarding_success_subtitle">Loading your contacts…</string>
+    <string name="onboarding_permissions_title">Final steps</string>
+    <string name="onboarding_permissions_subtitle">Grant these permissions so real-time notifications keep working reliably.</string>
+    <string name="onboarding_perm_notification">Allow notifications</string>
+    <string name="onboarding_perm_battery">Disable battery optimization</string>
+    <string name="onboarding_finish">Go to feed</string>
+
+    <!-- Date / Time -->
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
 </resources>
