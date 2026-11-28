@@ -177,7 +177,7 @@ Tam ekran, ortalanmış en fazla 480dp sütun.
 
 | Tür | Başlık | Gövde | Android kanal | Öncelik |
 |---|---|---|---|---|
-| typing | "✍️ Mehmet yazıyor…" / "✍️ Ahmet · Aile Grubu" | "Şu an sana yazıyor" / grup: "Grupta yazıyor" | `typing` (HIGH, kısa titreşim) | yüksek |
+| typing | "Mehmet yazıyor…" / "Ahmet · Aile Grubu" | "Şu an sana yazıyor" / grup: "Grupta yazıyor" | `typing` (HIGH, kısa titreşim) | yüksek |
 | typing audio | "🎙️ Mehmet ses kaydediyor…" | — | `typing` | yüksek |
 | ghost | "👀 Mehmet yazdı ama göndermedi" | "14 sn yazdı · 21:42" | `ghost` (HIGH, varsayılan ses) | yüksek |
 | ghost audio | "🎙️ Mehmet ses kaydetti ama göndermedi" | "8 sn kayıt · 21:42" | `ghost` | yüksek |

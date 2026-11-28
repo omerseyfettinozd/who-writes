@@ -49,12 +49,12 @@ func TestBuildToastXML(t *testing.T) {
 			notif: model.Notification{
 				Key:    "chat1|sender1",
 				Kind:   model.KindTyping,
-				Title:  "✍️ Mehmet yazıyor…",
+				Title:  "Mehmet yazıyor…",
 				Body:   "Şu an sana yazıyor",
 				Silent: false,
 			},
 			iconPath:  `C:\Program Files\Who Writes\icon.png`,
-			wantTexts: []string{"✍️ Mehmet yazıyor…", "Şu an sana yazıyor"},
+			wantTexts: []string{"Mehmet yazıyor…", "Şu an sana yazıyor"},
 			wantIcon:  `C:\Program Files\Who Writes\icon.png`,
 			wantAudio: false,
 		},
@@ -63,12 +63,12 @@ func TestBuildToastXML(t *testing.T) {
 			notif: model.Notification{
 				Key:    "chat1|sender1",
 				Kind:   model.KindGhost,
-				Title:  "👀 Mehmet yazdı ama göndermedi",
+				Title:  "Mehmet yazdı ama göndermedi",
 				Body:   "14 sn yazdı · 21:42",
 				Silent: true,
 			},
 			iconPath:  "",
-			wantTexts: []string{"👀 Mehmet yazdı ama göndermedi", "14 sn yazdı · 21:42"},
+			wantTexts: []string{"Mehmet yazdı ama göndermedi", "14 sn yazdı · 21:42"},
 			wantIcon:  "",
 			wantAudio: true,
 		},
@@ -91,12 +91,12 @@ func TestBuildToastXML(t *testing.T) {
 			notif: model.Notification{
 				Key:    "k",
 				Kind:   model.KindTyping,
-				Title:  "🎙️ Mehmet ses kaydediyor…",
+				Title:  "Mehmet ses kaydediyor…",
 				Body:   "",
 				Silent: false,
 			},
 			iconPath:  "",
-			wantTexts: []string{"🎙️ Mehmet ses kaydediyor…"},
+			wantTexts: []string{"Mehmet ses kaydediyor…"},
 			wantIcon:  "",
 			wantAudio: false,
 		},
@@ -191,7 +191,7 @@ func TestToastExpirationAndSpec(t *testing.T) {
 	typingSpec, err := buildToastSpec(model.Notification{
 		Key:   "chat|sender",
 		Kind:  model.KindTyping,
-		Title: "✍️ Mehmet yazıyor…",
+		Title: "Mehmet yazıyor…",
 		Body:  "Şu an sana yazıyor",
 	}, "", now)
 	if err != nil {
@@ -213,7 +213,7 @@ func TestToastExpirationAndSpec(t *testing.T) {
 	ghostSpec, err := buildToastSpec(model.Notification{
 		Key:    "chat|sender",
 		Kind:   model.KindGhost,
-		Title:  "👀 Mehmet yazdı ama göndermedi",
+		Title:  "Mehmet yazdı ama göndermedi",
 		Body:   "14 sn yazdı · 21:42",
 		Silent: true,
 	}, "", now)

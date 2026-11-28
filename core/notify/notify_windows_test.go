@@ -80,7 +80,7 @@ func TestWindowsNotifierLifecycle(t *testing.T) {
 	err := n.Show(model.Notification{
 		Key:    "chat1|sender1",
 		Kind:   model.KindTyping,
-		Title:  "✍️ Mehmet yazıyor…",
+		Title:  "Mehmet yazıyor…",
 		Body:   "Şu an sana yazıyor",
 		Silent: false,
 	})
@@ -92,7 +92,7 @@ func TestWindowsNotifierLifecycle(t *testing.T) {
 	err = n.Show(model.Notification{
 		Key:    "chat1|sender1",
 		Kind:   model.KindGhost,
-		Title:  "👀 Mehmet yazdı ama göndermedi",
+		Title:  "Mehmet yazdı ama göndermedi",
 		Body:   "14 sn yazdı · 21:42",
 		Silent: true,
 	})

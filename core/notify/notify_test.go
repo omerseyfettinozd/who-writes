@@ -66,7 +66,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaText, 0, false),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "tr",
-			wantTitle: "✍️ Mehmet yazıyor…",
+			wantTitle: "Mehmet yazıyor…",
 			wantBody:  "Şu an sana yazıyor",
 		},
 		{
@@ -75,7 +75,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaText, 0, false),
 			names:     Names{Sender: "Ahmet", Chat: "Aile Grubu"},
 			lang:      "tr",
-			wantTitle: "✍️ Ahmet · Aile Grubu",
+			wantTitle: "Ahmet · Aile Grubu",
 			wantBody:  "Grupta yazıyor",
 		},
 		{
@@ -84,7 +84,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaAudio, 0, false),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "tr",
-			wantTitle: "🎙️ Mehmet ses kaydediyor…",
+			wantTitle: "Mehmet ses kaydediyor…",
 			wantBody:  "",
 		},
 		{
@@ -93,7 +93,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaAudio, 0, false),
 			names:     Names{Sender: "Ahmet", Chat: "Aile Grubu"},
 			lang:      "tr",
-			wantTitle: "🎙️ Ahmet · Aile Grubu",
+			wantTitle: "Ahmet · Aile Grubu",
 			wantBody:  "Grupta ses kaydediyor",
 		},
 
@@ -104,7 +104,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaText, 0, false),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "en",
-			wantTitle: "✍️ Mehmet is typing…",
+			wantTitle: "Mehmet is typing…",
 			wantBody:  "Typing to you now",
 		},
 		{
@@ -113,7 +113,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaText, 0, false),
 			names:     Names{Sender: "Ahmet", Chat: "Family Group"},
 			lang:      "en",
-			wantTitle: "✍️ Ahmet · Family Group",
+			wantTitle: "Ahmet · Family Group",
 			wantBody:  "Typing in group",
 		},
 		{
@@ -122,7 +122,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaAudio, 0, false),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "en",
-			wantTitle: "🎙️ Mehmet is recording audio…",
+			wantTitle: "Mehmet is recording audio…",
 			wantBody:  "",
 		},
 		{
@@ -131,7 +131,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaAudio, 0, false),
 			names:     Names{Sender: "Ahmet", Chat: "Family Group"},
 			lang:      "en",
-			wantTitle: "🎙️ Ahmet · Family Group",
+			wantTitle: "Ahmet · Family Group",
 			wantBody:  "Recording audio in group",
 		},
 
@@ -142,7 +142,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaText, 14000, true),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "tr",
-			wantTitle: "👀 Mehmet yazdı ama göndermedi",
+			wantTitle: "Mehmet yazdı ama göndermedi",
 			wantBody:  "14 sn yazdı · " + wantEndedClock,
 		},
 		{
@@ -151,7 +151,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaText, 125000, true),
 			names:     Names{Sender: "Ahmet", Chat: "Aile Grubu"},
 			lang:      "tr",
-			wantTitle: "👀 Ahmet yazdı ama göndermedi",
+			wantTitle: "Ahmet yazdı ama göndermedi",
 			wantBody:  "Aile Grubu · 2 dk 5 sn yazdı · " + wantEndedClock,
 		},
 		{
@@ -160,7 +160,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaAudio, 8000, true),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "tr",
-			wantTitle: "🎙️ Mehmet ses kaydetti ama göndermedi",
+			wantTitle: "Mehmet ses kaydetti ama göndermedi",
 			wantBody:  "8 sn kayıt · " + wantEndedClock,
 		},
 		{
@@ -169,7 +169,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaAudio, 65000, true),
 			names:     Names{Sender: "Ahmet", Chat: "Aile Grubu"},
 			lang:      "tr",
-			wantTitle: "🎙️ Ahmet ses kaydetti ama göndermedi",
+			wantTitle: "Ahmet ses kaydetti ama göndermedi",
 			wantBody:  "Aile Grubu · 1 dk 5 sn kayıt · " + wantEndedClock,
 		},
 
@@ -180,7 +180,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaText, 14000, true),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "en",
-			wantTitle: "👀 Mehmet typed but didn't send",
+			wantTitle: "Mehmet typed but didn't send",
 			wantBody:  "14s typed · " + wantEndedClock,
 		},
 		{
@@ -189,7 +189,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaText, 125000, true),
 			names:     Names{Sender: "Ahmet", Chat: "Family Group"},
 			lang:      "en",
-			wantTitle: "👀 Ahmet typed but didn't send",
+			wantTitle: "Ahmet typed but didn't send",
 			wantBody:  "Family Group · 2m 5s typed · " + wantEndedClock,
 		},
 		{
@@ -198,7 +198,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaAudio, 8000, true),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "en",
-			wantTitle: "🎙️ Mehmet recorded audio but didn't send",
+			wantTitle: "Mehmet recorded audio but didn't send",
 			wantBody:  "8s recorded · " + wantEndedClock,
 		},
 		{
@@ -207,7 +207,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaAudio, 65000, true),
 			names:     Names{Sender: "Ahmet", Chat: "Family Group"},
 			lang:      "en",
-			wantTitle: "🎙️ Ahmet recorded audio but didn't send",
+			wantTitle: "Ahmet recorded audio but didn't send",
 			wantBody:  "Family Group · 1m 5s recorded · " + wantEndedClock,
 		},
 
@@ -218,7 +218,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaText, 5000, false),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "tr",
-			wantTitle: "👀 Mehmet yazdı ama göndermedi",
+			wantTitle: "Mehmet yazdı ama göndermedi",
 			wantBody:  "5 sn yazdı · " + wantLastClock,
 		},
 		{
@@ -227,7 +227,7 @@ func TestFormat(t *testing.T) {
 			session:   groupSession(model.MediaText, 0, false),
 			names:     Names{},
 			lang:      "tr",
-			wantTitle: "✍️ 905559998877@s.whatsapp.net · 120363000000@g.us",
+			wantTitle: "905559998877@s.whatsapp.net · 120363000000@g.us",
 			wantBody:  "Grupta yazıyor",
 		},
 		{
@@ -236,7 +236,7 @@ func TestFormat(t *testing.T) {
 			session:   dmSession(model.MediaMixed, 10000, true),
 			names:     Names{Sender: "Mehmet"},
 			lang:      "tr",
-			wantTitle: "👀 Mehmet yazdı ama göndermedi",
+			wantTitle: "Mehmet yazdı ama göndermedi",
 			wantBody:  "10 sn yazdı · " + wantEndedClock,
 		},
 	}
@@ -389,7 +389,7 @@ func TestCallbackNotifier(t *testing.T) {
 	want := model.Notification{
 		Key:      "chat|sender",
 		Kind:     model.KindGhost,
-		Title:    "👀 Mehmet yazdı ama göndermedi",
+		Title:    "Mehmet yazdı ama göndermedi",
 		Body:     "14 sn yazdı · 21:42",
 		ChatID:   "chat",
 		SenderID: "sender",

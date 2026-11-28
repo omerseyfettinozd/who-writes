@@ -113,20 +113,20 @@ func shortReason(r string) string {
 func formatTyping(sender, chat string, isGroup, isAudio, en bool) (string, string) {
 	if isAudio {
 		if isGroup {
-			title := fmt.Sprintf("🎙️ %s · %s", sender, chat)
+			title := fmt.Sprintf("%s · %s", sender, chat)
 			if en {
 				return title, "Recording audio in group"
 			}
 			return title, "Grupta ses kaydediyor"
 		}
 		if en {
-			return fmt.Sprintf("🎙️ %s is recording audio…", sender), ""
+			return fmt.Sprintf("%s is recording audio…", sender), ""
 		}
-		return fmt.Sprintf("🎙️ %s ses kaydediyor…", sender), ""
+		return fmt.Sprintf("%s ses kaydediyor…", sender), ""
 	}
 
 	if isGroup {
-		title := fmt.Sprintf("✍️ %s · %s", sender, chat)
+		title := fmt.Sprintf("%s · %s", sender, chat)
 		if en {
 			return title, "Typing in group"
 		}
@@ -134,27 +134,27 @@ func formatTyping(sender, chat string, isGroup, isAudio, en bool) (string, strin
 	}
 
 	if en {
-		return fmt.Sprintf("✍️ %s is typing…", sender), "Typing to you now"
+		return fmt.Sprintf("%s is typing…", sender), "Typing to you now"
 	}
-	return fmt.Sprintf("✍️ %s yazıyor…", sender), "Şu an sana yazıyor"
+	return fmt.Sprintf("%s yazıyor…", sender), "Şu an sana yazıyor"
 }
 
 func formatGhost(sender, chat string, isGroup, isAudio bool, dur, clock string, en bool) (string, string) {
 	var title, detail string
 	if isAudio {
 		if en {
-			title = fmt.Sprintf("🎙️ %s recorded audio but didn't send", sender)
+			title = fmt.Sprintf("%s recorded audio but didn't send", sender)
 			detail = fmt.Sprintf("%s recorded · %s", dur, clock)
 		} else {
-			title = fmt.Sprintf("🎙️ %s ses kaydetti ama göndermedi", sender)
+			title = fmt.Sprintf("%s ses kaydetti ama göndermedi", sender)
 			detail = fmt.Sprintf("%s kayıt · %s", dur, clock)
 		}
 	} else {
 		if en {
-			title = fmt.Sprintf("👀 %s typed but didn't send", sender)
+			title = fmt.Sprintf("%s typed but didn't send", sender)
 			detail = fmt.Sprintf("%s typed · %s", dur, clock)
 		} else {
-			title = fmt.Sprintf("👀 %s yazdı ama göndermedi", sender)
+			title = fmt.Sprintf("%s yazdı ama göndermedi", sender)
 			detail = fmt.Sprintf("%s yazdı · %s", dur, clock)
 		}
 	}
