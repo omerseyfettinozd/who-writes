@@ -293,6 +293,7 @@ Hata kodları: `-32602` geçersiz param, `-32601` bilinmeyen yöntem, `1001` eş
 |---|---|---|
 | `chats.list` | `{kind:"contact"\|"group", activeOnly?: bool (vars. true), query?, limit? (vars. 100), offset?}` | `{items: ChatSummary[], total}` son etkinliğe göre (etkinliksizler isme göre) |
 | `groups.pulse` | `{groupId}` | `GroupPulse` |
+| `chats.get` | `{id}` (kişi JID'i ya da grup JID'i) | `ChatSummary` — etkinliği olmasa da döner; bilinmeyen kişi için §B kuralıyla numaradan üretilir; geçersiz id → -32602 |
 
 ```ts
 ChatSummary { id, isGroup, title, subtitle, savedName?, pushName?, phone?, isSaved, memberCount?,
