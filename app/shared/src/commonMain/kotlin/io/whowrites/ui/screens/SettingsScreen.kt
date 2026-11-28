@@ -802,16 +802,22 @@ fun SettingsScreen(
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(Alignment.TopCenter)
                 .padding(Dimens.Space16),
         ) { data ->
+            // Typography styles carry their own color, so set the message color
+            // explicitly; otherwise it renders espresso-on-espresso.
             Snackbar(
-                snackbarData = data,
                 containerColor = EspressoText,
                 contentColor = OnPrimaryCream,
-                actionColor = KurabiyeContainer,
                 shape = RoundedCornerShape(Dimens.Space12),
-            )
+            ) {
+                Text(
+                    text = data.visuals.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = OnPrimaryCream,
+                )
+            }
         }
     }
 

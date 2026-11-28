@@ -873,13 +873,7 @@ fun SessionDetailContent(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = EspressoText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                AutoShrinkTitle(text = title)
                 Text(
                     text = headerMeta,
                     style = MaterialTheme.typography.bodySmall,
