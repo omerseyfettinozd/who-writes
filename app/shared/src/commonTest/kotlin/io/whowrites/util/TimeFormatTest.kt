@@ -34,6 +34,14 @@ class TimeFormatTest {
         assertEquals("YESTERDAY", formatDayHeader(LocalDate(2026, Month.NOVEMBER, 27), today, isEnglish = true))
         assertEquals("25 NOVEMBER", formatDayHeader(LocalDate(2026, Month.NOVEMBER, 25), today, isEnglish = true))
 
+        assertEquals("Bugün", formatDayPill(today, today))
+        assertEquals("Dün", formatDayPill(LocalDate(2026, Month.NOVEMBER, 27), today))
+        assertEquals("25 Kas", formatDayPill(LocalDate(2026, Month.NOVEMBER, 25), today))
+        assertEquals("25 Kas 2025", formatDayPill(LocalDate(2025, Month.NOVEMBER, 25), today))
+        assertEquals("Today", formatDayPill(today, today, isEnglish = true))
+        assertEquals("25 Nov", formatDayPill(LocalDate(2026, Month.NOVEMBER, 25), today, isEnglish = true))
+        assertEquals("KİŞİLER", "kişiler".uppercaseLocalized(isEnglish = false))
+
         // 2026-11-28T21:42:00Z -> UTC = 21:42
         val epochMs = 1_795_815_720_000L
         assertEquals("21:42", formatClockTime(epochMs, TimeZone.UTC))

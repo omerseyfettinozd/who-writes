@@ -44,7 +44,7 @@
     <string name="error_core_connection">Could not connect to core</string>
 
     <!-- Feed -->
-    <string name="feed_title">Typing Feed</string>
+    <string name="feed_title">Feed</string>
     <string name="feed_summary">Today %1$d · Abandoned %2$d · Sent %3$d</string>
     <string name="feed_filter_all">All</string>
     <string name="feed_filter_live">Live</string>
@@ -333,4 +333,69 @@
     <string name="settings_rules_desc">Who you get alerts from and when.</string>
     <string name="rules_quiet_range">Time range</string>
     <string name="rules_advanced_toggle">Advanced timings</string>
+
+    <!-- v2.2 Sütlü Kahve -->
+    <string name="feed_subtitle_listening">Monitoring all chats</string>
+    <string name="feed_subtitle_paused">Notifications paused</string>
+    <string name="feed_subtitle_connecting">Connecting to WhatsApp</string>
+    <string name="feed_subtitle_disconnected">Waiting for connection</string>
+    <string name="feed_stat_today">today</string>
+    <string name="feed_stat_ghost">deleted</string>
+    <string name="feed_stat_sent">sent</string>
+    <string name="feed_tag_group">group</string>
+    <string name="feed_row_count_today">%1$d times today</string>
+    <string name="feed_row_count_today_ghost">%1$d times today · %2$d deleted</string>
+    <string name="feed_row_count_other">%1$d times</string>
+    <string name="feed_row_count_other_ghost">%1$d times · %2$d deleted</string>
+    <string name="feed_detail_header_meta">%1$s · %2$d sessions</string>
+    <string name="feed_detail_open_all_history">Open full history</string>
+    <string name="feed_detail_action_copy">Copy</string>
+    <string name="feed_detail_action_whatsapp">WhatsApp</string>
+    <string name="feed_detail_action_rule">Rule</string>
+    <string name="feed_detail_mute_person">Mute this person</string>
+    <string name="feed_detail_mute_group">Mute this group</string>
+    <string name="feed_detail_unmute">Unmute</string>
+    <string name="feed_detail_delete_records">Delete these records</string>
+    <string name="feed_detail_delete_records_message">%1$d typing records from this day will be permanently deleted.</string>
+
+    <string name="chats_chip_people_count">People %1$d</string>
+    <string name="chats_chip_groups_count">Groups %1$d</string>
+    <string name="chats_section_people">PEOPLE</string>
+    <string name="chats_section_groups">GROUPS</string>
+    <string name="chats_search_cd">Search chats</string>
+    <string name="chat_badge_ghost">%1$d deleted</string>
+
+    <string name="detail_sessions_count">%1$d sessions</string>
+    <string name="detail_bubble_ghost_label">Typed but didn\'t send</string>
+    <string name="detail_bubble_ghost_audio_label">Recorded audio but didn\'t send</string>
+    <string name="detail_privacy_footer">Message content is never read · stored on device</string>
+
+    <string name="settings_health_ok_title">Listener healthy</string>
+    <string name="settings_health_warn_title">Needs attention</string>
+    <string name="settings_health_error_title">Not connected</string>
+    <string name="settings_health_cell_wa_ok">WhatsApp linked</string>
+    <string name="settings_health_cell_wa_warn">WhatsApp: Disconnected</string>
+    <string name="settings_health_cell_perm_ok">Notification permission</string>
+    <string name="settings_health_cell_perm_warn">Notifications: Allow</string>
+    <string name="settings_health_cell_battery_ok">Battery unrestricted</string>
+    <string name="settings_health_cell_battery_warn">Battery: Restricted</string>
+    <string name="settings_health_cell_autostart_android">Autostart: Setup</string>
+    <string name="settings_health_cell_daemon_ok">Service running</string>
+    <string name="settings_health_cell_daemon_warn">Service: Off</string>
+    <string name="settings_health_cell_autostart_on">Autostart: On</string>
+    <string name="settings_health_cell_autostart_off">Autostart: Off</string>
+    <string name="settings_health_cell_notify_sound">Alerts: Sound on</string>
+    <string name="settings_health_cell_notify_silent">Alerts: Silent</string>
+    <string name="settings_section_rules">NOTIFICATION RULES</string>
+    <string name="settings_section_custom_rules">CUSTOM RULES</string>
+    <string name="settings_section_privacy">PRIVACY</string>
+    <string name="settings_section_retention">RETENTION</string>
+    <string name="settings_section_data">DATA</string>
+    <string name="settings_section_account">ACCOUNT</string>
+    <string name="settings_section_about">ABOUT</string>
+    <string name="settings_retention_unlimited_short">Forever</string>
+    <string name="settings_retention_keep_label">Keep records</string>
+    <string name="settings_export_row">Export</string>
+    <string name="settings_reconnect">Reconnect</string>
+    <string name="settings_custom_retention_note">Current retention: %1$d days</string>
 </resources>

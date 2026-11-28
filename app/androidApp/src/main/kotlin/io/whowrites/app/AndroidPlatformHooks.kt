@@ -7,11 +7,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import io.whowrites.PlatformHooks
 import io.whowrites.app.notify.WhatsAppLauncher
 
@@ -43,6 +46,17 @@ class AndroidPlatformHooks(private val activity: Activity) : PlatformHooks {
             putExtra(Intent.EXTRA_SUBJECT, fileName)
         }
         start(Intent.createChooser(sendIntent, fileName))
+    }
+
+    override fun hasNotificationPermission(): Boolean? {
+        if (!NotificationManagerCompat.from(activity).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return true
     }
 
     override fun requestNotificationPermission() {

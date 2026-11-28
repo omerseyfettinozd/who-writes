@@ -1,6 +1,8 @@
 package io.whowrites.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,13 +14,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -28,19 +35,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.whowrites.model.ChatSummary
 import io.whowrites.shared.resources.Res
+import io.whowrites.shared.resources.action_close
 import io.whowrites.shared.resources.chats_active_only
+import io.whowrites.shared.resources.chats_chip_groups_count
+import io.whowrites.shared.resources.chats_chip_people_count
 import io.whowrites.shared.resources.chats_empty_active_subtitle
 import io.whowrites.shared.resources.chats_empty_all_subtitle
 import io.whowrites.shared.resources.chats_empty_title
-import io.whowrites.shared.resources.chats_segment_groups
-import io.whowrites.shared.resources.chats_segment_people
+import io.whowrites.shared.resources.chats_search_cd
+import io.whowrites.shared.resources.chats_section_groups
+import io.whowrites.shared.resources.chats_section_people
 import io.whowrites.shared.resources.chats_select_prompt_subtitle
 import io.whowrites.shared.resources.chats_select_prompt_title
 import io.whowrites.shared.resources.chats_summary
@@ -48,15 +63,23 @@ import io.whowrites.shared.resources.chats_title
 import io.whowrites.ui.components.ChatCard
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.EmptyStateView
+import io.whowrites.ui.components.GroupedCardRow
+import io.whowrites.ui.components.SectionHeader
 import io.whowrites.ui.components.WwFilterChip
 import io.whowrites.ui.components.WwSearchField
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.BgMain
-import io.whowrites.ui.theme.BgSurfaceAlt
+import io.whowrites.ui.components.groupRowPosition
+import io.whowrites.ui.theme.CardOutline
 import io.whowrites.ui.theme.Dimens
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryCream
+import io.whowrites.ui.theme.SecondaryText
+import io.whowrites.ui.theme.SutBackground
+import io.whowrites.ui.theme.SwitchOffBorder
+import io.whowrites.ui.theme.SwitchOffThumb
+import io.whowrites.ui.theme.SwitchOffTrack
 import io.whowrites.viewmodel.ChatsSegment
 import io.whowrites.viewmodel.ChatsUiState
 import io.whowrites.viewmodel.ModeSource
@@ -65,8 +88,7 @@ import io.whowrites.viewmodel.RuleStoreState
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Sohbetler (Rehber) tab, DESIGN v2.1 §C. On wide screens the detail pane ([detailContent]) is
- * shown beside the list; on compact screens selecting a chat navigates to its detail route.
+ * Sohbetler (Rehber) tab (`Sohbetler.dc.html` + DESIGN v2.2 §K3).
  */
 @Composable
 fun ChatsScreen(
@@ -75,6 +97,7 @@ fun ChatsScreen(
     isDualPane: Boolean,
     screenPadding: Dp,
     searchFocusRequester: FocusRequester,
+    searchOpenTick: Int = 0,
     isEnglish: Boolean,
     onSegmentChange: (ChatsSegment) -> Unit,
     onActiveOnlyChange: (Boolean) -> Unit,
@@ -93,8 +116,10 @@ fun ChatsScreen(
             ChatsListPane(
                 uiState = uiState,
                 rulesState = rulesState,
+                isCompactLayout = false,
                 screenPadding = screenPadding,
                 searchFocusRequester = searchFocusRequester,
+                searchOpenTick = searchOpenTick,
                 isEnglish = isEnglish,
                 onSegmentChange = onSegmentChange,
                 onActiveOnlyChange = onActiveOnlyChange,
@@ -109,12 +134,12 @@ fun ChatsScreen(
                     .width(Dimens.DualPaneListWidth)
                     .fillMaxHeight(),
             )
-            VerticalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
+            VerticalDivider(color = CardOutline, thickness = Dimens.BorderWidth)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .background(BgMain),
+                    .background(SutBackground),
             ) {
                 if (uiState.selectedChatId != null) {
                     detailContent()
@@ -131,8 +156,10 @@ fun ChatsScreen(
         ChatsListPane(
             uiState = uiState,
             rulesState = rulesState,
+            isCompactLayout = true,
             screenPadding = screenPadding,
             searchFocusRequester = searchFocusRequester,
+            searchOpenTick = searchOpenTick,
             isEnglish = isEnglish,
             onSegmentChange = onSegmentChange,
             onActiveOnlyChange = onActiveOnlyChange,
@@ -152,8 +179,10 @@ fun ChatsScreen(
 private fun ChatsListPane(
     uiState: ChatsUiState,
     rulesState: RuleStoreState,
+    isCompactLayout: Boolean,
     screenPadding: Dp,
     searchFocusRequester: FocusRequester,
+    searchOpenTick: Int,
     isEnglish: Boolean,
     onSegmentChange: (ChatsSegment) -> Unit,
     onActiveOnlyChange: (Boolean) -> Unit,
@@ -167,6 +196,20 @@ private fun ChatsListPane(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val headerHorizontal = if (isCompactLayout) Dimens.ScreenHeaderPaddingMobile else screenPadding
+    var searchExpanded by remember { mutableStateOf(uiState.query.isNotEmpty()) }
+
+    LaunchedEffect(searchOpenTick) {
+        if (searchOpenTick > 0) {
+            searchExpanded = true
+        }
+    }
+    LaunchedEffect(searchExpanded, searchOpenTick) {
+        if (searchExpanded) {
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
+
     val shouldLoadMore by remember(uiState.items.size, uiState.hasMore, uiState.isLoadingMore) {
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -179,153 +222,226 @@ private fun ChatsListPane(
     }
 
     Column(
-        modifier = modifier
-            .background(BgMain)
-            .padding(horizontal = screenPadding),
+        modifier = modifier.background(SutBackground),
     ) {
-        Spacer(modifier = Modifier.height(Dimens.Space16))
-
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space4)) {
-            Text(
-                text = stringResource(Res.string.chats_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = TextPrimary,
-            )
-            Text(
-                text = stringResource(
-                    Res.string.chats_summary,
-                    uiState.activePeopleCount,
-                    uiState.activeGroupCount,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(Dimens.Space12))
-
-        WwSearchField(
-            value = uiState.query,
-            onValueChange = onQueryChange,
-            focusRequester = searchFocusRequester,
-        )
-
-        Spacer(modifier = Modifier.height(Dimens.Space10))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = headerHorizontal),
         ) {
-            WwFilterChip(
-                label = stringResource(Res.string.chats_segment_people),
-                selected = uiState.segment == ChatsSegment.PEOPLE,
-                onClick = { onSegmentChange(ChatsSegment.PEOPLE) },
-            )
-            WwFilterChip(
-                label = stringResource(Res.string.chats_segment_groups),
-                selected = uiState.segment == ChatsSegment.GROUPS,
-                onClick = { onSegmentChange(ChatsSegment.GROUPS) },
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = stringResource(Res.string.chats_active_only),
-                style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
-                maxLines = 1,
-            )
-            Switch(
-                checked = uiState.activeOnly,
-                onCheckedChange = onActiveOnlyChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = BgMain,
-                    checkedTrackColor = AccentCyan,
-                    uncheckedThumbColor = TextMuted,
-                    uncheckedTrackColor = BgSurfaceAlt,
-                    uncheckedBorderColor = StrokeSubtle,
-                ),
-            )
-        }
+            Spacer(modifier = Modifier.height(Dimens.Space20))
 
-        Spacer(modifier = Modifier.height(Dimens.Space8))
+            // Header row (`Sohbetler.dc.html` lines 22-27)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.chats_title),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = EspressoText,
+                    )
+                    Text(
+                        text = stringResource(
+                            Res.string.chats_summary,
+                            uiState.activePeopleCount,
+                            uiState.activeGroupCount,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedText,
+                    )
+                }
 
-        val errorMsg = uiState.error ?: rulesState.error
-        if (errorMsg != null) {
-            CoreErrorCard(
-                message = errorMsg,
-                onRetry = onRetry,
-                modifier = Modifier.padding(bottom = Dimens.Space12),
-            )
-        }
-
-        when {
-            uiState.isLoading && uiState.items.isEmpty() -> {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .size(Dimens.MinTouchTarget)
+                        .clip(CircleShape)
+                        .background(LatteSurfaceVariant)
+                        .clickable {
+                            if (searchExpanded) {
+                                if (uiState.query.isNotEmpty()) onQueryChange("")
+                                searchExpanded = false
+                            } else {
+                                searchExpanded = true
+                            }
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(color = AccentCyan)
+                    Icon(
+                        imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = stringResource(
+                            if (searchExpanded) Res.string.action_close else Res.string.chats_search_cd,
+                        ),
+                        tint = SecondaryText,
+                        modifier = Modifier.size(Dimens.IconSearch),
+                    )
                 }
             }
-            uiState.items.isEmpty() && errorMsg == null -> {
-                EmptyStateView(
-                    icon = Icons.Rounded.Forum,
-                    title = stringResource(Res.string.chats_empty_title),
-                    subtitle = stringResource(
-                        if (uiState.activeOnly && uiState.query.isBlank()) {
-                            Res.string.chats_empty_active_subtitle
-                        } else {
-                            Res.string.chats_empty_all_subtitle
-                        },
+
+            AnimatedVisibility(visible = searchExpanded || uiState.query.isNotEmpty()) {
+                Column {
+                    Spacer(modifier = Modifier.height(Dimens.Space12))
+                    WwSearchField(
+                        value = uiState.query,
+                        onValueChange = onQueryChange,
+                        focusRequester = searchFocusRequester,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(Dimens.Space12))
+
+            // Counted chips + "Yalnız yazanlar" switch (`Sohbetler.dc.html` + §K3)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+            ) {
+                WwFilterChip(
+                    label = stringResource(Res.string.chats_chip_people_count, uiState.activePeopleCount),
+                    selected = uiState.segment == ChatsSegment.PEOPLE,
+                    onClick = { onSegmentChange(ChatsSegment.PEOPLE) },
+                )
+                WwFilterChip(
+                    label = stringResource(Res.string.chats_chip_groups_count, uiState.activeGroupCount),
+                    selected = uiState.segment == ChatsSegment.GROUPS,
+                    onClick = { onSegmentChange(ChatsSegment.GROUPS) },
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = stringResource(Res.string.chats_active_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedText,
+                    maxLines = 1,
+                )
+                Switch(
+                    checked = uiState.activeOnly,
+                    onCheckedChange = onActiveOnlyChange,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = OnPrimaryCream,
+                        checkedTrackColor = KahvePrimary,
+                        checkedBorderColor = KahvePrimary,
+                        uncheckedThumbColor = SwitchOffThumb,
+                        uncheckedTrackColor = SwitchOffTrack,
+                        uncheckedBorderColor = SwitchOffBorder,
                     ),
                 )
             }
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.CardSpacing),
-                    contentPadding = PaddingValues(bottom = Dimens.Space24),
-                ) {
-                    items(items = uiState.items, key = { it.id }) { chat ->
-                        val resolvedFromStore = rulesState.resolve(
-                            groupId = if (chat.isGroup) chat.id else "",
-                            contactId = if (chat.isGroup) "" else chat.id,
-                            isGroupChat = chat.isGroup,
-                        )
-                        val resolved = if (!rulesState.isLoaded && !resolvedFromStore.hasOwnRule && !chat.mode.isNullOrBlank()) {
-                            ResolvedRuleMode(
-                                selectedMode = chat.mode,
-                                hasOwnRule = true,
-                                source = ModeSource.OWN_RULE,
-                                vip = chat.vip,
-                                rule = null,
-                            )
-                        } else {
-                            resolvedFromStore
-                        }
-                        ChatCard(
-                            chat = chat,
-                            resolved = resolved,
-                            nowMs = uiState.nowMs,
-                            selected = chat.id == uiState.selectedChatId,
-                            isEnglish = isEnglish,
-                            onClick = { onSelectChat(chat) },
-                            onSetMode = { onSetMode(chat, it) },
-                            onClearMode = { onClearMode(chat) },
-                            onToggleVip = { onToggleVip(chat) },
-                            modifier = Modifier.animateItem(),
-                        )
+
+            Spacer(modifier = Modifier.height(Dimens.Space6))
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = screenPadding),
+        ) {
+            val errorMsg = uiState.error ?: rulesState.error
+            if (errorMsg != null) {
+                CoreErrorCard(
+                    message = errorMsg,
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(bottom = Dimens.Space12),
+                )
+            }
+
+            when {
+                uiState.isLoading && uiState.items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = KahvePrimary)
                     }
-                    if (uiState.isLoadingMore) {
-                        item(key = "loading_more") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Dimens.Space16),
-                                contentAlignment = Alignment.Center,
+                }
+                uiState.items.isEmpty() && errorMsg == null -> {
+                    EmptyStateView(
+                        icon = Icons.Rounded.Forum,
+                        title = stringResource(Res.string.chats_empty_title),
+                        subtitle = stringResource(
+                            if (uiState.activeOnly && uiState.query.isBlank()) {
+                                Res.string.chats_empty_active_subtitle
+                            } else {
+                                Res.string.chats_empty_all_subtitle
+                            },
+                        ),
+                    )
+                }
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = Dimens.Space24),
+                    ) {
+                        item(key = "section_header") {
+                            SectionHeader(
+                                title = stringResource(
+                                    if (uiState.segment == ChatsSegment.PEOPLE) {
+                                        Res.string.chats_section_people
+                                    } else {
+                                        Res.string.chats_section_groups
+                                    },
+                                ),
+                                isEnglish = isEnglish,
+                            )
+                        }
+
+                        itemsIndexed(
+                            items = uiState.items,
+                            key = { _, chat -> chat.id },
+                        ) { index, chat ->
+                            val resolvedFromStore = rulesState.resolve(
+                                groupId = if (chat.isGroup) chat.id else "",
+                                contactId = if (chat.isGroup) "" else chat.id,
+                                isGroupChat = chat.isGroup,
+                            )
+                            val resolved = if (!rulesState.isLoaded && !resolvedFromStore.hasOwnRule && !chat.mode.isNullOrBlank()) {
+                                ResolvedRuleMode(
+                                    selectedMode = chat.mode,
+                                    hasOwnRule = true,
+                                    source = ModeSource.OWN_RULE,
+                                    vip = chat.vip,
+                                    rule = null,
+                                )
+                            } else {
+                                resolvedFromStore
+                            }
+
+                            GroupedCardRow(
+                                position = groupRowPosition(index, uiState.items.size),
+                                dividerStartIndent = 74.dp,
+                                modifier = Modifier.animateItem(),
                             ) {
-                                CircularProgressIndicator(color = AccentCyan)
+                                ChatCard(
+                                    chat = chat,
+                                    resolved = resolved,
+                                    nowMs = uiState.nowMs,
+                                    selected = chat.id == uiState.selectedChatId,
+                                    isEnglish = isEnglish,
+                                    onClick = { onSelectChat(chat) },
+                                    onSetMode = { onSetMode(chat, it) },
+                                    onClearMode = { onClearMode(chat) },
+                                    onToggleVip = { onToggleVip(chat) },
+                                )
+                            }
+                        }
+
+                        if (uiState.isLoadingMore) {
+                            item(key = "loading_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(Dimens.Space16),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(color = KahvePrimary)
+                                }
                             }
                         }
                     }

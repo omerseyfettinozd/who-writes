@@ -56,14 +56,14 @@ compose.desktop {
             )
 
             linux {
-                iconFile.set(rootProject.file("../packaging/icons/who-writes.png"))
+                iconFile.set(project.layout.projectDirectory.file("resources/linux/who-writes.png"))
                 menuGroup = "Network"
                 appCategory = "Network"
                 shortcut = true
             }
 
             windows {
-                iconFile.set(rootProject.file("../packaging/icons/who-writes.ico"))
+                iconFile.set(project.layout.projectDirectory.file("resources/windows/who-writes.ico"))
                 menuGroup = "Who Writes"
                 shortcut = true
                 dirChooser = true

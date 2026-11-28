@@ -39,17 +39,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.whowrites.PlatformHooks
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_back
@@ -93,19 +94,27 @@ import io.whowrites.ui.components.StatusPill
 import io.whowrites.ui.components.WwCard
 import io.whowrites.ui.components.WwPrimaryButton
 import io.whowrites.ui.components.WwSecondaryButton
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentGreen
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgInput
-import io.whowrites.ui.theme.BgMain
-import io.whowrites.ui.theme.BgSurfaceAlt
+import io.whowrites.ui.theme.CardOutline
+import io.whowrites.ui.theme.ChipBorder
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.ErrorBorder
+import io.whowrites.ui.theme.ErrorRed
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.HealthyGreen
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KurabiyeContainer
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryContainerBrown
 import io.whowrites.ui.theme.PairCodeTextStyle
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.SutBackground
+import io.whowrites.ui.theme.TarcinBodyText
+import io.whowrites.ui.theme.TarcinBorder
+import io.whowrites.ui.theme.TarcinContainer
+import io.whowrites.ui.theme.TarcinDark
+import io.whowrites.ui.theme.TarcinText
+import io.whowrites.ui.theme.WwColors
 import io.whowrites.viewmodel.OnboardingStep
 import io.whowrites.viewmodel.OnboardingUiState
 import org.jetbrains.compose.resources.painterResource
@@ -128,7 +137,7 @@ fun OnboardingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(BgMain)
+            .background(SutBackground)
             .verticalScroll(rememberScrollState())
             .padding(Dimens.Space24),
         contentAlignment = Alignment.Center,
@@ -191,18 +200,19 @@ private fun WelcomeStep(onStart: () -> Unit) {
     )
     Text(
         text = stringResource(Res.string.app_name),
-        style = MaterialTheme.typography.headlineSmall,
-        color = TextPrimary,
+        style = MaterialTheme.typography.displaySmall,
+        color = EspressoText,
     )
     Text(
         text = stringResource(Res.string.onboarding_tagline),
-        style = MaterialTheme.typography.bodyMedium,
-        color = TextMuted,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MutedText,
         textAlign = TextAlign.Center,
     )
     WwCard(
         modifier = Modifier.fillMaxWidth(),
-        borderColor = AccentAmber.copy(alpha = 0.6f),
+        containerColor = TarcinContainer,
+        borderColor = TarcinBorder,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -211,20 +221,20 @@ private fun WelcomeStep(onStart: () -> Unit) {
             Icon(
                 imageVector = Icons.Rounded.Warning,
                 contentDescription = null,
-                tint = AccentAmber,
+                tint = TarcinDark,
                 modifier = Modifier.size(Dimens.IconInline),
             )
             Text(
                 text = stringResource(Res.string.onboarding_warning_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = AccentAmber,
+                color = TarcinDark,
             )
         }
         Spacer(modifier = Modifier.height(Dimens.Space8))
         Text(
             text = stringResource(Res.string.onboarding_warning_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextPrimary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TarcinBodyText,
         )
     }
     WwPrimaryButton(
@@ -243,13 +253,13 @@ private fun MethodStep(
     Text(
         text = stringResource(Res.string.onboarding_method_title),
         style = MaterialTheme.typography.headlineSmall,
-        color = TextPrimary,
+        color = EspressoText,
         textAlign = TextAlign.Center,
     )
     Text(
         text = stringResource(Res.string.onboarding_method_subtitle),
         style = MaterialTheme.typography.bodyMedium,
-        color = TextMuted,
+        color = MutedText,
         textAlign = TextAlign.Center,
     )
     MethodOptionCard(
@@ -278,7 +288,7 @@ private fun MethodOptionCard(
 ) {
     WwCard(
         modifier = Modifier.fillMaxWidth(),
-        borderColor = if (recommended) AccentCyan.copy(alpha = 0.6f) else StrokeSubtle,
+        borderColor = if (recommended) KahvePrimary else CardOutline,
         onClick = onClick,
     ) {
         Row(
@@ -289,14 +299,14 @@ private fun MethodOptionCard(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(Shapes.StatBox)
-                    .background(BgSurfaceAlt),
+                    .clip(Shapes.IconBox)
+                    .background(if (recommended) KurabiyeContainer else LatteSurfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (recommended) AccentCyan else TextPrimary,
+                    tint = if (recommended) OnPrimaryContainerBrown else EspressoText,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -311,19 +321,21 @@ private fun MethodOptionCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        color = EspressoText,
                     )
                     if (recommended) {
                         StatusPill(
                             text = stringResource(Res.string.onboarding_recommended),
-                            color = AccentCyan,
+                            contentColor = OnPrimaryContainerBrown,
+                            containerColor = KurabiyeContainer,
+                            dotColor = null,
                         )
                     }
                 }
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
+                    color = MutedText,
                 )
             }
         }
@@ -342,7 +354,7 @@ private fun QrStep(
     Text(
         text = stringResource(Res.string.onboarding_qr_title),
         style = MaterialTheme.typography.headlineSmall,
-        color = TextPrimary,
+        color = EspressoText,
     )
     QrCodeView(
         code = qrCode,
@@ -353,27 +365,28 @@ private fun QrStep(
         Text(
             text = stringResource(Res.string.onboarding_qr_loading),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            color = MutedText,
         )
     }
     Text(
         text = stringResource(Res.string.onboarding_qr_steps),
         style = MaterialTheme.typography.bodyMedium,
-        color = TextMuted,
+        color = MutedText,
         textAlign = TextAlign.Center,
     )
     if (error != null) {
         WwCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = AccentRed,
+            containerColor = TarcinContainer,
+            borderColor = ErrorBorder,
         ) {
-            Text(text = error, style = MaterialTheme.typography.bodySmall, color = AccentRed)
+            Text(text = error, style = MaterialTheme.typography.bodySmall, color = ErrorRed)
             Spacer(modifier = Modifier.height(Dimens.Space8))
             WwSecondaryButton(
                 text = stringResource(Res.string.onboarding_method_qr),
                 onClick = onRetry,
-                borderColor = AccentRed.copy(alpha = 0.6f),
-                contentColor = AccentRed,
+                borderColor = ErrorBorder,
+                contentColor = ErrorRed,
             )
         }
     }
@@ -402,7 +415,7 @@ private fun CodeStep(
     Text(
         text = stringResource(Res.string.onboarding_code_title),
         style = MaterialTheme.typography.headlineSmall,
-        color = TextPrimary,
+        color = EspressoText,
     )
 
     Column(
@@ -412,27 +425,27 @@ private fun CodeStep(
         Text(
             text = stringResource(Res.string.onboarding_code_label),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            color = MutedText,
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = Dimens.MinTouchTarget)
+                .heightIn(min = 48.dp)
                 .clip(Shapes.Field)
-                .background(BgInput)
+                .background(LatteSurfaceVariant)
                 .border(
                     Dimens.BorderWidth,
-                    if (phoneInvalid) AccentRed else StrokeSubtle,
+                    if (phoneInvalid) ErrorRed else ChipBorder,
                     Shapes.Field,
                 )
-                .padding(horizontal = Dimens.Space12, vertical = Dimens.Space12),
+                .padding(horizontal = Dimens.Space16, vertical = Dimens.Space12),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (phoneInput.isEmpty()) {
                 Text(
                     text = stringResource(Res.string.onboarding_code_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextMuted,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MutedText,
                 )
             }
             BasicTextField(
@@ -440,8 +453,8 @@ private fun CodeStep(
                 onValueChange = onPhoneChange,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                cursorBrush = SolidColor(AccentCyan),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = EspressoText),
+                cursorBrush = SolidColor(KahvePrimary),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -449,7 +462,7 @@ private fun CodeStep(
             Text(
                 text = stringResource(Res.string.onboarding_code_invalid_phone),
                 style = MaterialTheme.typography.bodySmall,
-                color = AccentRed,
+                color = ErrorRed,
             )
         }
     }
@@ -462,13 +475,13 @@ private fun CodeStep(
     )
 
     if (isLoading) {
-        CircularProgressIndicator(color = AccentCyan)
+        CircularProgressIndicator(color = KahvePrimary)
     }
 
     if (pairCode != null) {
         WwCard(
             modifier = Modifier.fillMaxWidth(),
-            borderColor = AccentCyan.copy(alpha = 0.6f),
+            borderColor = KahvePrimary,
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -487,8 +500,7 @@ private fun CodeStep(
                         copied = true
                     },
                     icon = Icons.Rounded.ContentCopy,
-                    borderColor = AccentCyan.copy(alpha = 0.5f),
-                    contentColor = AccentCyan,
+                    contentColor = KahvePrimary,
                 )
             }
         }
@@ -497,7 +509,7 @@ private fun CodeStep(
     Text(
         text = stringResource(Res.string.onboarding_code_steps),
         style = MaterialTheme.typography.bodyMedium,
-        color = TextMuted,
+        color = MutedText,
         textAlign = TextAlign.Center,
     )
 
@@ -505,7 +517,7 @@ private fun CodeStep(
         Text(
             text = error,
             style = MaterialTheme.typography.bodySmall,
-            color = AccentRed,
+            color = ErrorRed,
             textAlign = TextAlign.Center,
         )
     }
@@ -527,18 +539,18 @@ private fun SuccessPrivacyStep(
     Icon(
         imageVector = Icons.Rounded.CheckCircle,
         contentDescription = null,
-        tint = AccentGreen,
+        tint = HealthyGreen,
         modifier = Modifier.size(64.dp),
     )
     Text(
         text = stringResource(Res.string.onboarding_success_title),
         style = MaterialTheme.typography.headlineSmall,
-        color = TextPrimary,
+        color = EspressoText,
     )
     Text(
         text = stringResource(Res.string.onboarding_success_subtitle),
         style = MaterialTheme.typography.bodyMedium,
-        color = TextMuted,
+        color = MutedText,
         textAlign = TextAlign.Center,
     )
     PrivacyGuideCard(onOpenWhatsApp = onOpenWhatsApp)
@@ -568,13 +580,13 @@ private fun PermissionsStep(
     Text(
         text = stringResource(Res.string.onboarding_permissions_title),
         style = MaterialTheme.typography.headlineSmall,
-        color = TextPrimary,
+        color = EspressoText,
         textAlign = TextAlign.Center,
     )
     Text(
         text = stringResource(Res.string.onboarding_permissions_subtitle),
         style = MaterialTheme.typography.bodyMedium,
-        color = TextMuted,
+        color = MutedText,
         textAlign = TextAlign.Center,
     )
 
@@ -593,8 +605,8 @@ private fun PermissionsStep(
         ) {
             Text(
                 text = stringResource(Res.string.onboarding_perm_battery),
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = EspressoText,
             )
             if (batteryExempt != null) {
                 StatusPill(
@@ -605,7 +617,9 @@ private fun PermissionsStep(
                             Res.string.settings_battery_restricted
                         },
                     ),
-                    color = if (batteryExempt) AccentGreen else AccentRed,
+                    contentColor = if (batteryExempt) WwColors.ListeningFg else TarcinDark,
+                    containerColor = if (batteryExempt) WwColors.ListeningBg else TarcinContainer,
+                    dotColor = if (batteryExempt) WwColors.ListeningDot else TarcinText,
                 )
             }
         }

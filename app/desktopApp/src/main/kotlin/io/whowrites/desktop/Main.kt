@@ -13,6 +13,7 @@ import io.whowrites.App
 import io.whowrites.core.DaemonLauncher
 import io.whowrites.core.WebSocketCoreClient
 import org.jetbrains.skia.Image
+import java.awt.Color as AwtColor
 import java.awt.Dimension
 import kotlin.system.exitProcess
 
@@ -54,6 +55,7 @@ fun main(args: Array<String>) {
         ) {
             LaunchedEffect(window) {
                 window.minimumSize = Dimension(MIN_WINDOW_WIDTH_PX, MIN_WINDOW_HEIGHT_PX)
+                window.background = AwtColor(0xF7, 0xF1, 0xE8)
             }
             App(
                 client = coreClient,

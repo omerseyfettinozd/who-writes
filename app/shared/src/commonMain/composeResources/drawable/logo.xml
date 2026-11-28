@@ -1,38 +1,29 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Rounded square background (22% corner radius = ~23.76) with #0B0F17 -> #131926 gradient -->
-    <path android:pathData="M24,0 L84,0 A24,24 0 0,1 108,24 L108,84 A24,24 0 0,1 84,108 L24,108 A24,24 0 0,1 0,84 L0,24 A24,24 0 0,1 24,0 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="54"
-                android:startY="0"
-                android:endX="54"
-                android:endY="108"
-                android:type="linear">
-                <item android:offset="0" android:color="#FF0B0F17" />
-                <item android:offset="1" android:color="#FF131926" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- AccentCyan speech bubble outline -->
+    <!-- Krema rounded square background (22% corner radius = ~24) with subtle 1dp #EADCC8 border -->
     <path
-        android:pathData="M28,32 L80,32 A12,12 0 0,1 92,44 L92,66 A12,12 0 0,1 80,78 L46,78 L30,90 L34,78 L28,78 A12,12 0 0,1 16,66 L16,44 A12,12 0 0,1 28,32 Z"
+        android:fillColor="#FFFFFBF5"
+        android:strokeColor="#FFEADCC8"
+        android:strokeWidth="2"
+        android:pathData="M24,1 L84,1 A23,23 0 0,1 107,24 L107,84 A23,23 0 0,1 84,107 L24,107 A23,23 0 0,1 1,84 L1,24 A23,23 0 0,1 24,1 Z" />
+    <!-- Kahve speech bubble outline -->
+    <path
+        android:pathData="M28,32 L80,32 A12,12 0 0,1 92,44 L92,66 A12,12 0 0,1 80,78 L46,78 L30,90 L34,78 L28,78 A12,12 0,0 1 16,66 L16,44 A12,12 0,0 1 28,32 Z"
         android:fillColor="#00000000"
-        android:strokeColor="#FF2DD4BF"
+        android:strokeColor="#FF6F4326"
         android:strokeWidth="5"
         android:strokeLineJoin="round" />
-    <!-- Three dots: left two AccentCyan, right one AccentRed -->
+    <!-- Three dots: left two Kahve (#6F4326), right one Tarcin (#A8401A) -->
     <path
-        android:fillColor="#FF2DD4BF"
+        android:fillColor="#FF6F4326"
         android:pathData="M36,55 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
     <path
-        android:fillColor="#FF2DD4BF"
+        android:fillColor="#FF6F4326"
         android:pathData="M54,55 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
     <path
-        android:fillColor="#FFF87171"
+        android:fillColor="#FFA8401A"
         android:pathData="M72,55 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
 </vector>

@@ -1,7 +1,10 @@
 package io.whowrites.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,17 +16,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PriorityHigh
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,9 +49,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -49,22 +67,14 @@ import io.whowrites.model.QuietHours
 import io.whowrites.model.Timing
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_delete
-import io.whowrites.shared.resources.settings_about_title
 import io.whowrites.shared.resources.settings_autostart_android
-import io.whowrites.shared.resources.settings_autostart_android_desc
 import io.whowrites.shared.resources.settings_autostart_desktop
-import io.whowrites.shared.resources.settings_background_desc
-import io.whowrites.shared.resources.settings_background_title
-import io.whowrites.shared.resources.settings_battery_disable
-import io.whowrites.shared.resources.settings_battery_exempt
-import io.whowrites.shared.resources.settings_battery_restricted
-import io.whowrites.shared.resources.settings_battery_title
 import io.whowrites.shared.resources.settings_connection_desc
 import io.whowrites.shared.resources.settings_connection_title
+import io.whowrites.shared.resources.settings_custom_retention_note
 import io.whowrites.shared.resources.settings_daemon_status
 import io.whowrites.shared.resources.settings_daemon_unknown
 import io.whowrites.shared.resources.settings_data_desc
-import io.whowrites.shared.resources.settings_data_title
 import io.whowrites.shared.resources.settings_delete_all
 import io.whowrites.shared.resources.settings_delete_all_done
 import io.whowrites.shared.resources.settings_delete_all_message
@@ -72,17 +82,40 @@ import io.whowrites.shared.resources.settings_delete_all_title
 import io.whowrites.shared.resources.settings_export_csv
 import io.whowrites.shared.resources.settings_export_json
 import io.whowrites.shared.resources.settings_export_open_folder
+import io.whowrites.shared.resources.settings_export_row
 import io.whowrites.shared.resources.settings_export_saved
 import io.whowrites.shared.resources.settings_github
+import io.whowrites.shared.resources.settings_health_cell_autostart_android
+import io.whowrites.shared.resources.settings_health_cell_autostart_off
+import io.whowrites.shared.resources.settings_health_cell_autostart_on
+import io.whowrites.shared.resources.settings_health_cell_battery_ok
+import io.whowrites.shared.resources.settings_health_cell_battery_warn
+import io.whowrites.shared.resources.settings_health_cell_daemon_ok
+import io.whowrites.shared.resources.settings_health_cell_daemon_warn
+import io.whowrites.shared.resources.settings_health_cell_notify_silent
+import io.whowrites.shared.resources.settings_health_cell_notify_sound
+import io.whowrites.shared.resources.settings_health_cell_perm_ok
+import io.whowrites.shared.resources.settings_health_cell_perm_warn
+import io.whowrites.shared.resources.settings_health_cell_wa_ok
+import io.whowrites.shared.resources.settings_health_cell_wa_warn
+import io.whowrites.shared.resources.settings_health_error_title
+import io.whowrites.shared.resources.settings_health_ok_title
+import io.whowrites.shared.resources.settings_health_warn_title
 import io.whowrites.shared.resources.settings_logout
 import io.whowrites.shared.resources.settings_logout_confirm_message
 import io.whowrites.shared.resources.settings_logout_confirm_title
-import io.whowrites.shared.resources.settings_notifications_desc
-import io.whowrites.shared.resources.settings_notifications_title
 import io.whowrites.shared.resources.settings_open_channels
+import io.whowrites.shared.resources.settings_reconnect
 import io.whowrites.shared.resources.settings_retention_days
-import io.whowrites.shared.resources.settings_retention_label
-import io.whowrites.shared.resources.settings_retention_unlimited
+import io.whowrites.shared.resources.settings_retention_keep_label
+import io.whowrites.shared.resources.settings_retention_unlimited_short
+import io.whowrites.shared.resources.settings_section_about
+import io.whowrites.shared.resources.settings_section_account
+import io.whowrites.shared.resources.settings_section_custom_rules
+import io.whowrites.shared.resources.settings_section_data
+import io.whowrites.shared.resources.settings_section_privacy
+import io.whowrites.shared.resources.settings_section_retention
+import io.whowrites.shared.resources.settings_section_rules
 import io.whowrites.shared.resources.settings_sound_switch
 import io.whowrites.shared.resources.settings_test_ghost
 import io.whowrites.shared.resources.settings_test_sent
@@ -98,20 +131,30 @@ import io.whowrites.shared.resources.status_logged_out
 import io.whowrites.ui.components.ConfirmActionDialog
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.PrivacyGuideCard
+import io.whowrites.ui.components.SectionHeader
+import io.whowrites.ui.components.SegmentedSelector
 import io.whowrites.ui.components.SettingsCard
 import io.whowrites.ui.components.StatusPill
 import io.whowrites.ui.components.SwitchRow
+import io.whowrites.ui.components.WwCard
 import io.whowrites.ui.components.WwDangerButton
-import io.whowrites.ui.components.WwFilterChip
 import io.whowrites.ui.components.WwSecondaryButton
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentGreen
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgMain
 import io.whowrites.ui.theme.Dimens
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.DividerLine
+import io.whowrites.ui.theme.ErrorRed
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.HealthyCellBg
+import io.whowrites.ui.theme.HealthyContainer
+import io.whowrites.ui.theme.HealthyOnContainer
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.SecondaryText
+import io.whowrites.ui.theme.Shapes
+import io.whowrites.ui.theme.SutBackground
+import io.whowrites.ui.theme.TarcinContainer
+import io.whowrites.ui.theme.TarcinDark
+import io.whowrites.ui.theme.TarcinText
+import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.fileFolderUri
 import io.whowrites.util.maskPhone
 import io.whowrites.viewmodel.RulesUiState
@@ -120,6 +163,17 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val GITHUB_URL = "https://github.com/omerseyfettinozd/who-writes"
 
+private data class HealthCellSpec(
+    val label: String,
+    val healthy: Boolean,
+    val onClick: (() -> Unit)?,
+)
+
+/**
+ * Settings screen (`Ayarlar.dc.html` + DESIGN v2.2 §K3):
+ * Health card with 2x2 status cells at top -> Notification rules -> Custom rules -> Privacy ->
+ * Retention (7/30/180/Forever) -> Data -> Account -> About -> Outlined red "Delete all history".
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -149,8 +203,6 @@ fun SettingsScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Scroll to the top whenever the user explicitly enters the Settings tab, while preserving
-    // scroll position across Android system-screen returns / Activity recreations.
     val listState = rememberLazyListState()
     var lastAppliedEnterToken by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(settingsEnterToken) {
@@ -185,22 +237,30 @@ fun SettingsScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDeleteAllDialog by remember { mutableStateOf(false) }
 
-    val retentionOptions = listOf(30, 90, 180, 365, 0)
+    val isEnglish = uiState.settings.language.equals("en", ignoreCase = true)
+    val retentionOptions = listOf(7, 30, 180, 0)
+    val retentionLabels = mapOf(
+        7 to stringResource(Res.string.settings_retention_days, 7),
+        30 to stringResource(Res.string.settings_retention_days, 30),
+        180 to stringResource(Res.string.settings_retention_days, 180),
+        0 to stringResource(Res.string.settings_retention_unlimited_short),
+    )
 
     LazyColumn(
         state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(BgMain)
+            .background(SutBackground)
             .padding(horizontal = screenPadding),
-        verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
-        contentPadding = PaddingValues(top = Dimens.Space16, bottom = Dimens.Space24),
+        verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+        contentPadding = PaddingValues(top = Dimens.Space20, bottom = Dimens.Space32),
     ) {
         item(key = "title") {
             Text(
                 text = stringResource(Res.string.settings_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = TextPrimary,
+                style = MaterialTheme.typography.displaySmall,
+                color = EspressoText,
+                modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = Dimens.Space4),
             )
         }
 
@@ -215,7 +275,113 @@ fun SettingsScreen(
             }
         }
 
-        // 1. Notification rules (moved here from the removed "Kurallar" tab)
+        // Top Health Status Card with 2x2 cells (`Ayarlar.dc.html` + §K3)
+        item(key = "health_card") {
+            val status = uiState.status
+            val waConnected = status.conn == ConnState.CONNECTED
+            val accountSummary = status.me?.let { me ->
+                buildString {
+                    if (me.name.isNotBlank()) append(me.name)
+                    if (me.phone.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(maskPhone(me.phone))
+                    }
+                }
+            }.orEmpty().ifBlank { stringResource(Res.string.settings_connection_desc) }
+
+            val cells = if (platform.isDesktop) {
+                val daemonRaw = remember(resumeTick, status.conn) { platform.daemonInfo() }
+                val daemonOk = daemonRaw != null && !daemonRaw.startsWith("çalışmıyor", ignoreCase = true)
+                val autostartOn = uiState.settings.autostart
+                val soundOn = uiState.settings.sound
+                listOf(
+                    HealthCellSpec(
+                        label = stringResource(
+                            if (waConnected) Res.string.settings_health_cell_wa_ok else Res.string.settings_health_cell_wa_warn,
+                        ),
+                        healthy = waConnected,
+                        onClick = if (waConnected) null else onRetry,
+                    ),
+                    HealthCellSpec(
+                        label = stringResource(
+                            if (daemonOk) Res.string.settings_health_cell_daemon_ok else Res.string.settings_health_cell_daemon_warn,
+                        ),
+                        healthy = daemonOk,
+                        onClick = if (daemonOk) null else onRetry,
+                    ),
+                    HealthCellSpec(
+                        label = stringResource(
+                            if (autostartOn) Res.string.settings_health_cell_autostart_on else Res.string.settings_health_cell_autostart_off,
+                        ),
+                        healthy = autostartOn,
+                        onClick = { onSetAutostart(!autostartOn) },
+                    ),
+                    HealthCellSpec(
+                        label = stringResource(
+                            if (soundOn) Res.string.settings_health_cell_notify_sound else Res.string.settings_health_cell_notify_silent,
+                        ),
+                        healthy = soundOn,
+                        onClick = { onSetSound(!soundOn) },
+                    ),
+                )
+            } else {
+                val permGranted = remember(resumeTick) { platform.hasNotificationPermission() != false }
+                val batteryOk = remember(resumeTick) { platform.isIgnoringBatteryOptimizations() != false }
+                listOf(
+                    HealthCellSpec(
+                        label = stringResource(
+                            if (waConnected) Res.string.settings_health_cell_wa_ok else Res.string.settings_health_cell_wa_warn,
+                        ),
+                        healthy = waConnected,
+                        onClick = if (waConnected) null else onRetry,
+                    ),
+                    HealthCellSpec(
+                        label = stringResource(
+                            if (permGranted) Res.string.settings_health_cell_perm_ok else Res.string.settings_health_cell_perm_warn,
+                        ),
+                        healthy = permGranted,
+                        onClick = if (permGranted) null else platform::requestNotificationPermission,
+                    ),
+                    HealthCellSpec(
+                        label = stringResource(
+                            if (batteryOk) Res.string.settings_health_cell_battery_ok else Res.string.settings_health_cell_battery_warn,
+                        ),
+                        healthy = batteryOk,
+                        onClick = if (batteryOk) null else platform::requestIgnoreBatteryOptimizations,
+                    ),
+                    HealthCellSpec(
+                        label = stringResource(Res.string.settings_health_cell_autostart_android),
+                        healthy = false,
+                        onClick = platform::openAutostartSettings,
+                    ),
+                )
+            }
+
+            val criticalHealthy = if (platform.isDesktop) {
+                waConnected && cells.getOrNull(1)?.healthy == true
+            } else {
+                waConnected && cells.getOrNull(1)?.healthy == true && cells.getOrNull(2)?.healthy == true
+            }
+
+            HealthStatusCard(
+                title = when {
+                    !waConnected -> stringResource(Res.string.settings_health_error_title)
+                    criticalHealthy -> stringResource(Res.string.settings_health_ok_title)
+                    else -> stringResource(Res.string.settings_health_warn_title)
+                },
+                subtitle = accountSummary,
+                healthy = criticalHealthy,
+                cells = cells,
+            )
+        }
+
+        // 1. BİLDİRİM KURALLARI
+        item(key = "section_rules") {
+            SectionHeader(
+                title = stringResource(Res.string.settings_section_rules),
+                isEnglish = isEnglish,
+            )
+        }
         item(key = "notification_rules") {
             NotificationRulesCard(
                 uiState = rulesState,
@@ -230,26 +396,294 @@ fun SettingsScreen(
             )
         }
 
-        // 2. Custom rules
+        // 2. ÖZEL KURALLAR
+        item(key = "section_custom_rules") {
+            SectionHeader(
+                title = stringResource(Res.string.settings_section_custom_rules),
+                isEnglish = isEnglish,
+            )
+        }
         item(key = "custom_rules") {
             CustomRulesCard(uiState = rulesState, onDeleteRule = onDeleteRule)
         }
 
-        // 3. Connection card
-        item(key = "connection") {
+        // 3. GİZLİLİK
+        item(key = "section_privacy") {
+            SectionHeader(
+                title = stringResource(Res.string.settings_section_privacy),
+                isEnglish = isEnglish,
+            )
+        }
+        item(key = "privacy") {
+            PrivacyGuideCard(onOpenWhatsApp = platform::openWhatsApp)
+        }
+
+        // 4. SAKLAMA (7 gün / 30 gün / 180 gün / Süresiz)
+        item(key = "section_retention") {
+            SectionHeader(
+                title = stringResource(Res.string.settings_section_retention),
+                isEnglish = isEnglish,
+            )
+        }
+        item(key = "retention") {
+            WwCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(Res.string.settings_retention_keep_label),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = EspressoText,
+                )
+                Spacer(modifier = Modifier.height(Dimens.Space10))
+                val currentDays = uiState.settings.retentionDays
+                SegmentedSelector(
+                    options = retentionOptions,
+                    selected = currentDays.takeIf { it in retentionOptions },
+                    labelOf = { retentionLabels[it] ?: it.toString() },
+                    onSelect = onSetRetentionDays,
+                )
+                if (currentDays !in retentionOptions) {
+                    Spacer(modifier = Modifier.height(Dimens.Space6))
+                    Text(
+                        text = stringResource(Res.string.settings_custom_retention_note, currentDays),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedText,
+                    )
+                }
+            }
+        }
+
+        // 5. VERİ (Dışa aktar JSON · CSV, Test bildirimi, Ses & Arka plan, Yeniden bağlan)
+        item(key = "section_data") {
+            SectionHeader(
+                title = stringResource(Res.string.settings_section_data),
+                isEnglish = isEnglish,
+            )
+        }
+        item(key = "data") {
+            WwCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = 0.dp,
+            ) {
+                Column(modifier = Modifier.padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space6)) {
+                    SwitchRow(
+                        title = stringResource(Res.string.settings_sound_switch),
+                        checked = uiState.settings.sound,
+                        onCheckedChange = onSetSound,
+                    )
+                }
+
+                HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
+
+                // Export row + actions
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space12),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = KahvePrimary,
+                            modifier = Modifier.size(Dimens.IconSearch),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(Res.string.settings_export_row),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EspressoText,
+                            )
+                            Text(
+                                text = stringResource(Res.string.settings_data_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MutedText,
+                            )
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                    ) {
+                        WwSecondaryButton(
+                            text = stringResource(Res.string.settings_export_json),
+                            onClick = { onExportData("json") },
+                            enabled = !uiState.isExporting,
+                            icon = Icons.Rounded.Download,
+                        )
+                        WwSecondaryButton(
+                            text = stringResource(Res.string.settings_export_csv),
+                            onClick = { onExportData("csv") },
+                            enabled = !uiState.isExporting,
+                            icon = Icons.Rounded.Download,
+                        )
+                    }
+                    uiState.exportResult?.path?.let { path ->
+                        Text(
+                            text = stringResource(Res.string.settings_export_saved, path),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = WwColors.SentFg,
+                        )
+                        WwSecondaryButton(
+                            text = stringResource(Res.string.settings_export_open_folder),
+                            onClick = { platform.openUrl(fileFolderUri(path)) },
+                            icon = Icons.Rounded.FolderOpen,
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
+
+                // Test notifications
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space12),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = KahvePrimary,
+                            modifier = Modifier.size(Dimens.IconSearch),
+                        )
+                        Text(
+                            text = stringResource(Res.string.settings_test_typing),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = EspressoText,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                    ) {
+                        WwSecondaryButton(
+                            text = stringResource(Res.string.settings_test_typing),
+                            onClick = { onSendTestNotification(NotificationKind.TYPING) },
+                            icon = Icons.Rounded.NotificationsActive,
+                        )
+                        WwSecondaryButton(
+                            text = stringResource(Res.string.settings_test_ghost),
+                            onClick = { onSendTestNotification(NotificationKind.GHOST) },
+                            icon = Icons.Rounded.NotificationsActive,
+                        )
+                    }
+                    if (uiState.testNotificationSent) {
+                        Text(
+                            text = stringResource(Res.string.settings_test_sent),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = WwColors.SentFg,
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
+
+                if (platform.isDesktop) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space6),
+                    ) {
+                        SwitchRow(
+                            title = stringResource(Res.string.settings_autostart_desktop),
+                            checked = uiState.settings.autostart,
+                            onCheckedChange = onSetAutostart,
+                        )
+                        val daemonText = platform.daemonInfo()
+                            ?: stringResource(Res.string.settings_daemon_unknown)
+                        Text(
+                            text = stringResource(Res.string.settings_daemon_status, daemonText),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText,
+                            modifier = Modifier.padding(bottom = Dimens.Space8),
+                        )
+                    }
+                } else {
+                    ActionListRow(
+                        icon = Icons.Rounded.Tune,
+                        label = stringResource(Res.string.settings_open_channels),
+                        onClick = platform::openNotificationChannelSettings,
+                    )
+                    HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
+                    ActionListRow(
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        label = stringResource(Res.string.settings_autostart_android),
+                        onClick = platform::openAutostartSettings,
+                    )
+                }
+
+                HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
+
+                ActionListRow(
+                    icon = Icons.Rounded.Refresh,
+                    label = stringResource(Res.string.settings_reconnect),
+                    onClick = onRetry,
+                )
+
+                uiState.deletedCount?.let { count ->
+                    HorizontalDivider(color = DividerLine, thickness = Dimens.BorderWidth, modifier = Modifier.padding(start = 48.dp))
+                    Text(
+                        text = stringResource(Res.string.settings_delete_all_done, count),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                        color = KahvePrimary,
+                        modifier = Modifier.padding(Dimens.CardPadding),
+                    )
+                }
+            }
+        }
+
+        // 6. HESAP
+        item(key = "section_account") {
+            SectionHeader(
+                title = stringResource(Res.string.settings_section_account),
+                isEnglish = isEnglish,
+            )
+        }
+        item(key = "account") {
             val status = uiState.status
-            val (pillText, pillColor) = when (status.conn) {
-                ConnState.CONNECTED -> stringResource(Res.string.status_listening) to AccentGreen
-                ConnState.CONNECTING, ConnState.PAIRING -> stringResource(Res.string.status_connecting) to AccentAmber
-                ConnState.LOGGED_OUT, ConnState.UNPAIRED -> stringResource(Res.string.status_logged_out) to AccentRed
-                else -> stringResource(Res.string.status_disconnected) to AccentRed
+            val (pillText, pillFg, pillBg) = when (status.conn) {
+                ConnState.CONNECTED -> Triple(
+                    stringResource(Res.string.status_listening),
+                    WwColors.ListeningFg,
+                    WwColors.ListeningBg,
+                )
+                ConnState.CONNECTING, ConnState.PAIRING -> Triple(
+                    stringResource(Res.string.status_connecting),
+                    WwColors.ConnectingFg,
+                    WwColors.ConnectingBg,
+                )
+                ConnState.LOGGED_OUT, ConnState.UNPAIRED -> Triple(
+                    stringResource(Res.string.status_logged_out),
+                    WwColors.ErrorFg,
+                    WwColors.ErrorBg,
+                )
+                else -> Triple(
+                    stringResource(Res.string.status_disconnected),
+                    WwColors.ErrorFg,
+                    WwColors.ErrorBg,
+                )
             }
 
             SettingsCard(
                 title = stringResource(Res.string.settings_connection_title),
                 description = stringResource(Res.string.settings_connection_desc),
                 headerTrailing = {
-                    StatusPill(text = pillText, color = pillColor)
+                    StatusPill(
+                        text = pillText,
+                        contentColor = pillFg,
+                        containerColor = pillBg,
+                    )
                 },
             ) {
                 val me = status.me
@@ -264,8 +698,8 @@ fun SettingsScreen(
                     if (accountLabel.isNotBlank()) {
                         Text(
                             text = accountLabel,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                            color = EspressoText,
                         )
                         Spacer(modifier = Modifier.height(Dimens.Space10))
                     }
@@ -279,216 +713,19 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Privacy guide card
-        item(key = "privacy") {
-            PrivacyGuideCard(onOpenWhatsApp = platform::openWhatsApp)
+        // 7. HAKKINDA
+        item(key = "section_about") {
+            SectionHeader(
+                title = stringResource(Res.string.settings_section_about),
+                isEnglish = isEnglish,
+            )
         }
-
-        // 5. Notifications card
-        item(key = "notifications") {
-            SettingsCard(
-                title = stringResource(Res.string.settings_notifications_title),
-                description = stringResource(Res.string.settings_notifications_desc),
-            ) {
-                SwitchRow(
-                    title = stringResource(Res.string.settings_sound_switch),
-                    checked = uiState.settings.sound,
-                    onCheckedChange = onSetSound,
-                )
-                Spacer(modifier = Modifier.height(Dimens.Space8))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                ) {
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_test_typing),
-                        onClick = { onSendTestNotification(NotificationKind.TYPING) },
-                        icon = Icons.Rounded.NotificationsActive,
-                    )
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_test_ghost),
-                        onClick = { onSendTestNotification(NotificationKind.GHOST) },
-                        icon = Icons.Rounded.NotificationsActive,
-                    )
-                }
-                if (uiState.testNotificationSent) {
-                    Spacer(modifier = Modifier.height(Dimens.Space6))
-                    Text(
-                        text = stringResource(Res.string.settings_test_sent),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AccentGreen,
-                    )
-                }
-                if (!platform.isDesktop) {
-                    Spacer(modifier = Modifier.height(Dimens.Space10))
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_open_channels),
-                        onClick = platform::openNotificationChannelSettings,
-                        icon = Icons.Rounded.Tune,
-                    )
-                }
-            }
-        }
-
-        // 5b. Background card
-        item(key = "background") {
-            SettingsCard(
-                title = stringResource(Res.string.settings_background_title),
-                description = stringResource(Res.string.settings_background_desc),
-            ) {
-                if (platform.isDesktop) {
-                    SwitchRow(
-                        title = stringResource(Res.string.settings_autostart_desktop),
-                        checked = uiState.settings.autostart,
-                        onCheckedChange = onSetAutostart,
-                    )
-                    Spacer(modifier = Modifier.height(Dimens.Space8))
-                    val daemonText = platform.daemonInfo()
-                        ?: stringResource(Res.string.settings_daemon_unknown)
-                    Text(
-                        text = stringResource(Res.string.settings_daemon_status, daemonText),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                    )
-                } else {
-                    val ignoring = remember(resumeTick) { platform.isIgnoringBatteryOptimizations() }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.settings_battery_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (ignoring != null) {
-                            StatusPill(
-                                text = stringResource(
-                                    if (ignoring) {
-                                        Res.string.settings_battery_exempt
-                                    } else {
-                                        Res.string.settings_battery_restricted
-                                    },
-                                ),
-                                color = if (ignoring) AccentGreen else AccentRed,
-                            )
-                        }
-                        if (ignoring != true) {
-                            WwSecondaryButton(
-                                text = stringResource(Res.string.settings_battery_disable),
-                                onClick = platform::requestIgnoreBatteryOptimizations,
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(Dimens.Space12))
-                    Text(
-                        text = stringResource(Res.string.settings_autostart_android_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                    )
-                    Spacer(modifier = Modifier.height(Dimens.Space6))
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_autostart_android),
-                        onClick = platform::openAutostartSettings,
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                    )
-                }
-            }
-        }
-
-        // 6. Data card
-        item(key = "data") {
-            SettingsCard(
-                title = stringResource(Res.string.settings_data_title),
-                description = stringResource(Res.string.settings_data_desc),
-            ) {
-                Text(
-                    text = stringResource(Res.string.settings_retention_label),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
-                )
-                Spacer(modifier = Modifier.height(Dimens.Space6))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                ) {
-                    retentionOptions.forEach { days ->
-                        val label = if (days == 0) {
-                            stringResource(Res.string.settings_retention_unlimited)
-                        } else {
-                            stringResource(Res.string.settings_retention_days, days)
-                        }
-                        WwFilterChip(
-                            label = label,
-                            selected = uiState.settings.retentionDays == days,
-                            onClick = { onSetRetentionDays(days) },
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(Dimens.Space12))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                ) {
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_export_json),
-                        onClick = { onExportData("json") },
-                        enabled = !uiState.isExporting,
-                        icon = Icons.Rounded.Download,
-                    )
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_export_csv),
-                        onClick = { onExportData("csv") },
-                        enabled = !uiState.isExporting,
-                        icon = Icons.Rounded.Download,
-                    )
-                }
-
-                uiState.exportResult?.path?.let { path ->
-                    Spacer(modifier = Modifier.height(Dimens.Space8))
-                    Text(
-                        text = stringResource(Res.string.settings_export_saved, path),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AccentGreen,
-                    )
-                    Spacer(modifier = Modifier.height(Dimens.Space8))
-                    WwSecondaryButton(
-                        text = stringResource(Res.string.settings_export_open_folder),
-                        onClick = { platform.openUrl(fileFolderUri(path)) },
-                        icon = Icons.Rounded.FolderOpen,
-                    )
-                }
-
-                uiState.deletedCount?.let { count ->
-                    Spacer(modifier = Modifier.height(Dimens.Space8))
-                    Text(
-                        text = stringResource(Res.string.settings_delete_all_done, count),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AccentCyan,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(Dimens.Space12))
-                WwDangerButton(
-                    text = stringResource(Res.string.settings_delete_all),
-                    onClick = { showDeleteAllDialog = true },
-                    enabled = !uiState.isDeleting,
-                    icon = Icons.Rounded.DeleteForever,
-                )
-            }
-        }
-
-        // 7. About card
         item(key = "about") {
-            SettingsCard(title = stringResource(Res.string.settings_about_title)) {
+            WwCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(Res.string.settings_version_app, platform.appVersion),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextPrimary,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                    color = EspressoText,
                 )
                 Spacer(modifier = Modifier.height(Dimens.Space4))
                 Text(
@@ -497,13 +734,13 @@ fun SettingsScreen(
                         uiState.status.version.ifBlank { "—" },
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
+                    color = MutedText,
                 )
                 Spacer(modifier = Modifier.height(Dimens.Space10))
                 Text(
                     text = stringResource(Res.string.settings_unofficial_notice),
                     style = MaterialTheme.typography.bodySmall,
-                    color = AccentAmber,
+                    color = SecondaryText,
                 )
                 Spacer(modifier = Modifier.height(Dimens.Space12))
                 WwSecondaryButton(
@@ -513,6 +750,18 @@ fun SettingsScreen(
                 )
             }
         }
+
+        // Bottom outlined red "Tüm geçmişi sil" (`Ayarlar.dc.html` lines 74-77)
+        item(key = "delete_all_footer") {
+            Spacer(modifier = Modifier.height(Dimens.Space4))
+            WwDangerButton(
+                text = stringResource(Res.string.settings_delete_all),
+                onClick = { showDeleteAllDialog = true },
+                enabled = !uiState.isDeleting,
+                icon = Icons.Rounded.DeleteForever,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 
     if (showLogoutDialog) {
@@ -520,7 +769,7 @@ fun SettingsScreen(
             title = stringResource(Res.string.settings_logout_confirm_title),
             message = stringResource(Res.string.settings_logout_confirm_message),
             confirmText = stringResource(Res.string.settings_logout),
-            confirmColor = AccentRed,
+            confirmColor = ErrorRed,
             onConfirm = onLogout,
             onDismiss = { showLogoutDialog = false },
         )
@@ -531,9 +780,148 @@ fun SettingsScreen(
             title = stringResource(Res.string.settings_delete_all_title),
             message = stringResource(Res.string.settings_delete_all_message),
             confirmText = stringResource(Res.string.action_delete),
-            confirmColor = AccentRed,
+            confirmColor = ErrorRed,
             onConfirm = onDeleteAllHistory,
             onDismiss = { showDeleteAllDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun HealthStatusCard(
+    title: String,
+    subtitle: String,
+    healthy: Boolean,
+    cells: List<HealthCellSpec>,
+) {
+    WwCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (healthy) HealthyContainer else TarcinContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (healthy) Icons.Rounded.Shield else Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = if (healthy) HealthyOnContainer else TarcinText,
+                    modifier = Modifier.size(Dimens.IconNav),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
+                    color = EspressoText,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(Dimens.Space12))
+
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space6)) {
+            cells.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+                ) {
+                    pair.forEach { cell ->
+                        HealthStatusCell(
+                            spec = cell,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthStatusCell(
+    spec: HealthCellSpec,
+    modifier: Modifier = Modifier,
+) {
+    val bg: Color = if (spec.healthy) HealthyCellBg else TarcinContainer
+    val fg: Color = if (spec.healthy) HealthyOnContainer else TarcinDark
+    val icon: ImageVector = if (spec.healthy) Icons.Rounded.Check else Icons.Rounded.PriorityHigh
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = Dimens.MinTouchTarget)
+            .clip(Shapes.HealthCell)
+            .then(if (spec.onClick != null) Modifier.clickable(onClick = spec.onClick) else Modifier),
+        color = bg,
+        shape = Shapes.HealthCell,
+        border = if (!spec.healthy) BorderStroke(Dimens.BorderWidth, TarcinText.copy(alpha = 0.25f)) else null,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Dimens.Space10, vertical = Dimens.Space8),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = spec.label,
+                fontSize = 13.sp,
+                fontWeight = if (spec.healthy) FontWeight.Bold else FontWeight.ExtraBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionListRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Dimens.CardPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = KahvePrimary,
+            modifier = Modifier.size(Dimens.IconSearch),
+        )
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = EspressoText,
+            modifier = Modifier.weight(1f),
         )
     }
 }

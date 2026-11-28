@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -36,25 +39,31 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_clear_search
 import io.whowrites.shared.resources.search_placeholder
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.BgInput
-import io.whowrites.ui.theme.BgSurface
+import io.whowrites.ui.theme.CardOutline
+import io.whowrites.ui.theme.ChipBorder
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryContainerBrown
+import io.whowrites.ui.theme.OnPrimaryCream
+import io.whowrites.ui.theme.SecondaryText
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Single-line search input with 12dp corners, BgInput fill, and cyan focus ring.
+ * 48dp full-round Latte search input per DESIGN v2.2 §K3 (`Main.dc.html`).
  */
 @Composable
 fun WwSearchField(
@@ -65,24 +74,29 @@ fun WwSearchField(
     focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val borderColor = if (focused) AccentCyan.copy(alpha = 0.6f) else StrokeSubtle
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = Dimens.MinTouchTarget)
+            .height(48.dp)
             .clip(Shapes.Field)
-            .background(BgInput)
-            .border(Dimens.BorderWidth, borderColor, Shapes.Field)
-            .padding(horizontal = Dimens.Space12),
+            .background(LatteSurfaceVariant)
+            .then(
+                if (focused) {
+                    Modifier.border(Dimens.BorderWidth, KahvePrimary.copy(alpha = 0.55f), Shapes.Field)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = Dimens.Space16),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.Space10),
     ) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
-            tint = if (focused) AccentCyan else TextMuted,
-            modifier = Modifier.size(Dimens.IconInline),
+            tint = if (focused) KahvePrimary else MutedText,
+            modifier = Modifier.size(Dimens.IconSearch),
         )
         Box(
             modifier = Modifier.weight(1f),
@@ -91,8 +105,8 @@ fun WwSearchField(
             if (value.isEmpty()) {
                 Text(
                     text = placeholder,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextMuted,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -101,8 +115,8 @@ fun WwSearchField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                cursorBrush = SolidColor(AccentCyan),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = EspressoText),
+                cursorBrush = SolidColor(KahvePrimary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -112,12 +126,12 @@ fun WwSearchField(
         if (value.isNotEmpty()) {
             IconButton(
                 onClick = { onValueChange("") },
-                modifier = Modifier.size(Dimens.Space24),
+                modifier = Modifier.size(Dimens.MinTouchTarget),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(Res.string.action_clear_search),
-                    tint = TextMuted,
+                    tint = MutedText,
                     modifier = Modifier.size(Dimens.IconInline),
                 )
             }
@@ -126,7 +140,8 @@ fun WwSearchField(
 }
 
 /**
- * Selectable filter chip styled per Dark Studio §1.4.
+ * Full-round selectable filter chip (`Main.dc.html` / `Sohbetler.dc.html` / `TasarimSistemi.dc.html`)
+ * with a minimum 44dp vertical touch target.
  */
 @Composable
 fun WwFilterChip(
@@ -135,29 +150,53 @@ fun WwFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    leadingDotColor: Color? = null,
 ) {
-    val bgColor = if (selected) AccentCyan.copy(alpha = 0.20f) else BgSurface
-    val borderColor = if (selected) AccentCyan.copy(alpha = 0.60f) else StrokeSubtle
-    val textColor = if (selected) AccentCyan else TextPrimary
+    val bgColor = if (selected) KahvePrimary else Color.Transparent
+    val textColor = if (selected) OnPrimaryCream else SecondaryText
+    val border = if (selected) null else BorderStroke(Dimens.BorderWidth, ChipBorder)
 
-    Surface(
+    Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.4f)
+            .defaultMinSize(minHeight = Dimens.MinTouchTarget)
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(Shapes.Chip)
             .clickable(enabled = enabled, onClick = onClick),
-        color = bgColor,
-        shape = Shapes.Chip,
-        border = BorderStroke(Dimens.BorderWidth, borderColor),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            color = textColor,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            ),
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = Dimens.Space12, vertical = Dimens.Space8),
-        )
+        Surface(
+            color = bgColor,
+            shape = Shapes.Chip,
+            border = border,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = Modifier.height(36.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = if (selected) Dimens.Space16 else Dimens.Space14,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+            ) {
+                if (leadingDotColor != null && !selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(Dimens.ChipDotSize)
+                            .clip(CircleShape)
+                            .background(leadingDotColor),
+                    )
+                }
+                Text(
+                    text = label,
+                    color = textColor,
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
     }
 }
 
@@ -171,6 +210,7 @@ fun <T> FilterChipRow(
     labelOf: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    dotColorOf: ((T) -> Color?)? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     Row(
@@ -185,6 +225,7 @@ fun <T> FilterChipRow(
             WwFilterChip(
                 label = labelOf(item),
                 selected = item == selected,
+                leadingDotColor = dotColorOf?.invoke(item),
                 onClick = { onSelect(item) },
             )
         }
@@ -192,7 +233,8 @@ fun <T> FilterChipRow(
 }
 
 /**
- * Equal-width segmented control for picking one option from a short list (2–4 items).
+ * Equal-width Latte segmented selector (`Ayarlar.dc.html` / `Uygulamalar.dc.html`):
+ * Latte outer pill (#EFE4D4), selected Krema pill (#FFFBF5) with #4A2C17 ExtraBold label.
  */
 @Composable
 fun <T> SegmentedSelector(
@@ -206,8 +248,7 @@ fun <T> SegmentedSelector(
         modifier = modifier
             .fillMaxWidth()
             .clip(Shapes.Chip)
-            .background(BgInput)
-            .border(Dimens.BorderWidth, StrokeSubtle, Shapes.Chip)
+            .background(LatteSurfaceVariant)
             .padding(Dimens.Space4),
         horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
     ) {
@@ -216,31 +257,28 @@ fun <T> SegmentedSelector(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(Shapes.Pill)
-                    .background(if (isSelected) AccentCyan.copy(alpha = 0.20f) else BgInput)
+                    .heightIn(min = 36.dp)
+                    .clip(Shapes.Chip)
+                    .background(if (isSelected) KremaSurface else Color.Transparent)
                     .then(
                         if (isSelected) {
-                            Modifier.border(
-                                Dimens.BorderWidth,
-                                AccentCyan.copy(alpha = 0.60f),
-                                Shapes.Pill,
-                            )
+                            Modifier.border(Dimens.BorderWidth, CardOutline, Shapes.Chip)
                         } else {
                             Modifier
                         },
                     )
                     .clickable { onSelect(option) }
-                    .padding(horizontal = Dimens.Space4, vertical = Dimens.Space8),
+                    .padding(horizontal = Dimens.Space6, vertical = Dimens.Space8),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = labelOf(option),
-                    color = if (isSelected) AccentCyan else TextMuted,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
+                    color = if (isSelected) OnPrimaryContainerBrown else SecondaryText,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -248,7 +286,7 @@ fun <T> SegmentedSelector(
 }
 
 /**
- * Compact time button ("00:00") that always stays on a single line; used for quiet-hours range.
+ * Full-round time button ("00:00") that stays on a single line; used for quiet-hours range.
  */
 @Composable
 fun TimeChipButton(
@@ -259,26 +297,26 @@ fun TimeChipButton(
 ) {
     Row(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.4f)
+            .alpha(if (enabled) 1f else 0.45f)
             .heightIn(min = Dimens.MinTouchTarget)
             .clip(Shapes.Button)
-            .background(BgSurface)
-            .border(Dimens.BorderWidth, StrokeSubtle, Shapes.Button)
+            .background(KremaSurface)
+            .border(Dimens.BorderWidth, ChipBorder, Shapes.Button)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = Dimens.Space12),
+            .padding(horizontal = Dimens.Space14),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = Icons.Rounded.Schedule,
             contentDescription = null,
-            tint = AccentCyan,
+            tint = KahvePrimary,
             modifier = Modifier.size(Dimens.IconInline),
         )
         Text(
             text = time,
-            color = TextPrimary,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = EspressoText,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
             maxLines = 1,
             softWrap = false,
             modifier = Modifier.padding(start = Dimens.Space8),

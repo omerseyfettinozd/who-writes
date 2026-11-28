@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,14 +25,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.whowrites.qr.QrEncoder
-import io.whowrites.ui.theme.BgSurfaceAlt
+import io.whowrites.ui.theme.CardOutline
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.LatteSurfaceVariant
 import io.whowrites.ui.theme.Shapes
 import kotlin.math.ceil
 
 /**
- * Pure Compose QR code renderer (260dp white card, 4-module quiet zone, crossfade on refresh,
- * pulsing skeleton while waiting for a QR payload).
+ * Pure Compose QR code renderer (260dp white card with 1dp #EADCC8 border, 4-module quiet zone,
+ * crossfade on refresh, pulsing Latte/Kahve skeleton while waiting for a QR payload).
  */
 @Composable
 fun QrCodeView(
@@ -42,8 +45,11 @@ fun QrCodeView(
 ) {
     Surface(
         modifier = modifier.size(size),
-        color = if (code != null) Color.White else BgSurfaceAlt,
+        color = if (code != null) Color.White else LatteSurfaceVariant,
         shape = Shapes.Card,
+        border = BorderStroke(Dimens.BorderWidth, CardOutline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Crossfade(
             targetState = code to generation,
@@ -68,7 +74,6 @@ fun QrCodeView(
                         val drawSize = cellSize * totalModules
                         val offsetX = (this.size.width - drawSize) / 2f
                         val offsetY = (this.size.height - drawSize) / 2f
-                        // Slight overlap avoids hairline anti-aliasing seams on fractional densities.
                         val pixelCell = ceil(cellSize + 0.25f)
 
                         for (y in 0 until matrix.size) {
@@ -96,8 +101,8 @@ fun QrCodeView(
 private fun QrSkeleton(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "qrSkeleton")
     val alpha by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.65f,
+        initialValue = 0.14f,
+        targetValue = 0.34f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 900),
             repeatMode = RepeatMode.Reverse,
@@ -106,16 +111,15 @@ private fun QrSkeleton(modifier: Modifier = Modifier) {
     )
     Box(
         modifier = modifier
-            .background(BgSurfaceAlt)
+            .background(LatteSurfaceVariant)
             .padding(Dimens.Space24),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val blockColor = Color.White.copy(alpha = alpha * 0.25f)
+            val blockColor = KahvePrimary.copy(alpha = alpha)
             val corner = size.minDimension * 0.26f
             val inner = corner * 0.55f
             val pad = (corner - inner) / 2f
-            // 3 finder placeholders
             listOf(
                 Offset(0f, 0f),
                 Offset(size.width - corner, 0f),
@@ -123,12 +127,11 @@ private fun QrSkeleton(modifier: Modifier = Modifier) {
             ).forEach { topLeft ->
                 drawRect(color = blockColor, topLeft = topLeft, size = Size(corner, corner))
                 drawRect(
-                    color = BgSurfaceAlt,
+                    color = LatteSurfaceVariant,
                     topLeft = Offset(topLeft.x + pad, topLeft.y + pad),
                     size = Size(inner, inner),
                 )
             }
-            // Center grid hint
             val gridStart = corner + 12.dp.toPx()
             val gridSize = (size.minDimension - corner - 16.dp.toPx()).coerceAtLeast(16f)
             drawRect(

@@ -13,11 +13,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -95,34 +96,36 @@ import io.whowrites.ui.components.ActivityHeatmap
 import io.whowrites.ui.components.Avatar
 import io.whowrites.ui.components.ChatDetailTopBar
 import io.whowrites.ui.components.CoreErrorCard
+import io.whowrites.ui.components.GroupedCardRow
 import io.whowrites.ui.components.LiveTypingStrip
 import io.whowrites.ui.components.ModeCard
 import io.whowrites.ui.components.ModePill
+import io.whowrites.ui.components.PrivacyBottomPill
 import io.whowrites.ui.components.QuickRuleDialog
 import io.whowrites.ui.components.SectionHeader
 import io.whowrites.ui.components.SegmentedSelector
+import io.whowrites.ui.components.SessionBubbleCard
 import io.whowrites.ui.components.SessionDetailBottomSheet
-import io.whowrites.ui.components.SessionHistoryCard
 import io.whowrites.ui.components.SettingsCard
 import io.whowrites.ui.components.WwCard
 import io.whowrites.ui.components.WwSecondaryButton
 import io.whowrites.ui.components.busiestCell
+import io.whowrites.ui.components.groupRowPosition
 import io.whowrites.ui.components.modeShortLabels
 import io.whowrites.ui.components.modeSourceNote
 import io.whowrites.ui.components.ruleModeDescription
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentGreen
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgMain
-import io.whowrites.ui.theme.BgSurface
-import io.whowrites.ui.theme.BgSurfaceAlt
+import io.whowrites.ui.theme.CardOutline
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.SutBackground
+import io.whowrites.ui.theme.TarcinText
+import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.dayKey
-import io.whowrites.util.formatDayHeader
 import io.whowrites.util.senderDisplayName
 import io.whowrites.util.stripJidDomain
 import io.whowrites.viewmodel.GroupPulseUiState
@@ -135,8 +138,9 @@ import org.jetbrains.compose.resources.stringResource
 private val MODES = listOf(RuleMode.ALL, RuleMode.GHOST, RuleMode.LOG, RuleMode.OFF)
 
 /**
- * "Grup Nabzı", DESIGN v2.1 §E: live typing strip, group mode card, leaderboard, heatmap,
- * expandable members (per-member mode sheet) and the group history.
+ * "Grup Nabzı" (`SohbetDetay.dc.html` + DESIGN v2.2 §K3): live typing strip, group mode card,
+ * leaderboard (Tarcin bars), heatmap (Kahve alpha), expandable grouped member list, chat-bubble
+ * history with sender names in avatar color, and bottom privacy lock pill.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,7 +202,6 @@ fun GroupPulseContent(
     val todayDate = remember(uiState.nowMs) { dayKey(uiState.nowMs) }
     val grouped = remember(uiState.sessions) { uiState.sessions.groupBy { dayKey(it.startedAt) } }
 
-    // Index of the "members" header item, used by "Üye kuralları" / "Tüm üyeler" jumps.
     val membersIndex = (if (uiState.error != null) 1 else 0) +
         (if (live.isNotEmpty()) 1 else 0) + 1 +
         (if (pulse != null) 1 else 0) +
@@ -210,7 +213,7 @@ fun GroupPulseContent(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(BgMain),
+            .background(SutBackground),
     ) {
         ChatDetailTopBar(
             title = title,
@@ -224,8 +227,15 @@ fun GroupPulseContent(
         )
 
         if (uiState.isLoading && pulse == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = AccentCyan)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = KahvePrimary)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = screenPadding, vertical = Dimens.Space12),
+            ) {
+                PrivacyBottomPill()
             }
             return
         }
@@ -246,20 +256,20 @@ fun GroupPulseContent(
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .padding(horizontal = screenPadding),
-            verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
-            contentPadding = PaddingValues(top = Dimens.Space16, bottom = Dimens.Space24),
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+            contentPadding = PaddingValues(top = Dimens.Space16, bottom = Dimens.Space16),
         ) {
             if (uiState.error != null) {
                 item(key = "error") { CoreErrorCard(message = uiState.error, onRetry = onRetry) }
             }
 
             if (live.isNotEmpty()) {
-                item(key = "live") { LiveTypingStrip(sessions = live) }
+                item(key = "live") { LiveTypingStrip(sessions = live, isEnglish = isEnglish) }
             }
 
-            // Group mode card
             item(key = "mode_card") {
                 val resolvedGroup = if (rulesState.isLoaded) {
                     rulesState.resolve(groupId = uiState.groupId, contactId = "", isGroupChat = true)
@@ -287,24 +297,25 @@ fun GroupPulseContent(
                             Row(
                                 modifier = Modifier
                                     .clip(Shapes.Button)
+                                    .heightIn(min = Dimens.MinTouchTarget)
                                     .clickable {
                                         membersExpanded = true
                                         scrollTick++
                                     }
-                                    .padding(vertical = Dimens.Space6),
+                                    .padding(horizontal = Dimens.Space4, vertical = Dimens.Space6),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Tune,
                                     contentDescription = null,
-                                    tint = AccentCyan,
+                                    tint = KahvePrimary,
                                     modifier = Modifier.size(Dimens.IconInline),
                                 )
                                 Text(
                                     text = stringResource(Res.string.group_member_rules, uiState.memberRuleCount),
-                                    color = AccentCyan,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = KahvePrimary,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                 )
                             }
                         }
@@ -312,7 +323,6 @@ fun GroupPulseContent(
                 )
             }
 
-            // Leaderboard (only when ghost > 0 members exist; otherwise single-line card)
             if (pulse != null) {
                 item(key = "leaders") {
                     if (ghostLeaders.isNotEmpty()) {
@@ -334,8 +344,8 @@ fun GroupPulseContent(
                                 ) {
                                     Text(
                                         text = stringResource(Res.string.group_all_members),
-                                        color = AccentCyan,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = KahvePrimary,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                                     )
                                 }
                             }
@@ -345,7 +355,7 @@ fun GroupPulseContent(
                             Text(
                                 text = stringResource(Res.string.group_leaders_empty),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextMuted,
+                                color = MutedText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -354,7 +364,6 @@ fun GroupPulseContent(
                 }
             }
 
-            // Heatmap
             if (hasHeatmap) {
                 item(key = "heatmap") {
                     val busiest = pulse?.busiest?.takeIf { it.day in 0..6 && it.hour in 0..23 }
@@ -369,85 +378,102 @@ fun GroupPulseContent(
                                     dayFull[busiest.first],
                                     busiest.second.toString().padStart(2, '0') + ":00",
                                 ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AccentCyan,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                color = KahvePrimary,
                             )
                         }
                     }
                 }
             }
 
-            // Members (expandable)
             item(key = "members_header") {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = Dimens.MinTouchTarget)
                         .clip(Shapes.Card)
                         .clickable { membersExpanded = !membersExpanded },
-                    color = BgSurface,
+                    color = KremaSurface,
                     shape = Shapes.Card,
-                    border = BorderStroke(Dimens.BorderWidth, StrokeSubtle),
+                    border = BorderStroke(Dimens.BorderWidth, CardOutline),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space12),
+                            .padding(horizontal = Dimens.CardPadding, vertical = Dimens.Space14),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
                             text = stringResource(Res.string.group_members_count, members.size),
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
+                            color = EspressoText,
                         )
                         Icon(
                             imageVector = if (membersExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = stringResource(Res.string.group_toggle_members_cd),
-                            tint = TextMuted,
+                            tint = MutedText,
                         )
                     }
                 }
             }
+
             if (membersExpanded) {
                 if (members.isEmpty()) {
                     item(key = "members_empty") {
                         Text(
                             text = stringResource(Res.string.group_members_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
+                            color = MutedText,
+                            modifier = Modifier.padding(horizontal = Dimens.Space8),
                         )
                     }
                 } else {
-                    items(items = members, key = { "member_${it.id}" }) { member ->
-                        MemberRow(member = member, onClick = { selectedMemberId = member.id })
+                    itemsIndexed(items = members, key = { _, m -> "member_${m.id}" }) { idx, member ->
+                        GroupedCardRow(
+                            position = groupRowPosition(idx, members.size),
+                            dividerStartIndent = 64.dp,
+                        ) {
+                            MemberRow(member = member, onClick = { selectedMemberId = member.id })
+                        }
                     }
                 }
             }
 
-            // History
             item(key = "history_header") {
-                SectionHeader(title = stringResource(Res.string.group_history_title))
+                SectionHeader(
+                    title = stringResource(Res.string.group_history_title),
+                    isEnglish = isEnglish,
+                )
             }
             if (uiState.sessions.isEmpty()) {
                 item(key = "history_empty") {
                     Text(
                         text = stringResource(Res.string.contact_sessions_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = MutedText,
+                        modifier = Modifier.padding(horizontal = Dimens.Space8),
                     )
                 }
             } else {
                 grouped.forEach { (date, daySessions) ->
                     item(key = "day_$date") {
-                        SectionHeader(
-                            title = formatDayHeader(date = date, today = todayDate, isEnglish = isEnglish),
+                        DayPillSeparator(
+                            date = date,
+                            today = todayDate,
+                            isEnglish = isEnglish,
                         )
                     }
-                    items(daySessions, key = { it.id }) { session ->
-                        SessionHistoryCard(
+                    itemsIndexed(daySessions, key = { _, s -> s.id }) { idx, session ->
+                        val nextSameSender = idx + 1 < daySessions.size &&
+                            daySessions[idx + 1].senderId == session.senderId
+                        SessionBubbleCard(
                             session = session,
                             nowMs = uiState.nowMs,
                             showSender = true,
+                            stackedWithNext = nextSameSender,
                             isEnglish = isEnglish,
                             onClick = { selectedSessionId = session.id },
                             onDelete = { onDeleteSession(session.id) },
@@ -464,10 +490,19 @@ fun GroupPulseContent(
                             .padding(Dimens.Space16),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = AccentCyan)
+                        CircularProgressIndicator(color = KahvePrimary)
                     }
                 }
             }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SutBackground)
+                .padding(horizontal = screenPadding, vertical = Dimens.Space12),
+        ) {
+            PrivacyBottomPill()
         }
     }
 
@@ -494,7 +529,8 @@ fun GroupPulseContent(
         ModalBottomSheet(
             onDismissRequest = { selectedMemberId = null },
             sheetState = sheetState,
-            containerColor = BgSurface,
+            containerColor = KremaSurface,
+            shape = Shapes.SheetTop,
         ) {
             MemberModeSheet(
                 member = selectedMember,
@@ -523,6 +559,7 @@ fun GroupPulseContent(
             onOpenContactHistory = onOpenContact,
             onOpenRulePicker = { ruleTargetSession = selectedSession },
             onDeleteSession = onDeleteSession,
+            onOpenWhatsApp = { _ -> onOpenWhatsApp() },
         )
     }
 
@@ -551,8 +588,8 @@ private fun LeaderRow(rank: Int, member: MemberStat, maxGhost: Int) {
     ) {
         Text(
             text = rank.toString(),
-            style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+            color = MutedText,
             modifier = Modifier.width(16.dp),
         )
         Avatar(name = member.title, size = 32.dp)
@@ -562,8 +599,8 @@ private fun LeaderRow(rank: Int, member: MemberStat, maxGhost: Int) {
         ) {
             Text(
                 text = member.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = EspressoText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -572,21 +609,21 @@ private fun LeaderRow(rank: Int, member: MemberStat, maxGhost: Int) {
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(BgSurfaceAlt),
+                    .background(LatteSurfaceVariant),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth((member.ghost.toFloat() / maxGhost).coerceIn(0.02f, 1f))
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(3.dp))
-                        .background(AccentRed.copy(alpha = 0.6f)),
+                        .background(WwColors.LeaderBar),
                 )
             }
         }
         Text(
             text = member.ghost.toString(),
             style = MaterialTheme.typography.titleMedium,
-            color = AccentRed,
+            color = TarcinText,
             modifier = Modifier.width(32.dp),
             maxLines = 1,
         )
@@ -601,59 +638,51 @@ private fun MemberRow(member: MemberStat, onClick: () -> Unit) {
         var first = true
         fun part(text: String?, color: androidx.compose.ui.graphics.Color) {
             if (text == null) return
-            if (!first) withStyle(SpanStyle(color = TextMuted)) { append(" · ") }
-            withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(text) }
+            if (!first) withStyle(SpanStyle(color = MutedText)) { append(" · ") }
+            withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) { append(text) }
             first = false
         }
-        part(ghostText, AccentRed)
-        part(sentText, AccentGreen)
+        part(ghostText, TarcinText)
+        part(sentText, WwColors.SentFg)
     }
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Shapes.Card)
-            .clickable(onClick = onClick),
-        color = BgSurface,
-        shape = Shapes.Card,
-        border = BorderStroke(Dimens.BorderWidth, StrokeSubtle),
+            .heightIn(min = Dimens.MinListRowHeight)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Dimens.RowHorizontalPadding, vertical = Dimens.RowVerticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.Space10),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Dimens.Space12),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.Space10),
+        Avatar(name = member.title, size = 38.dp)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Avatar(name = member.title, size = 36.dp)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
-            ) {
+            Text(
+                text = member.title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = EspressoText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = member.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (counters.text.isNotEmpty()) {
                 Text(
-                    text = member.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = member.subtitle,
+                    text = counters,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                if (counters.text.isNotEmpty()) {
-                    Text(
-                        text = counters,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                    )
-                }
             }
-            val mode = member.mode?.takeIf { it.isNotBlank() }
-            if (mode != null) ModePill(mode = mode, short = true)
         }
+        val mode = member.mode?.takeIf { it.isNotBlank() }
+        if (mode != null) ModePill(mode = mode, short = true)
     }
 }
 
@@ -677,19 +706,19 @@ private fun MemberModeSheet(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
         ) {
-            Avatar(name = member.title, size = 48.dp)
+            Avatar(name = member.title, size = Dimens.AvatarChats)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = member.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = EspressoText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = member.subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
+                    color = MutedText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -703,7 +732,7 @@ private fun MemberModeSheet(
             Text(
                 text = stringResource(Res.string.group_member_mode_label),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
+                color = MutedText,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
@@ -713,15 +742,15 @@ private fun MemberModeSheet(
             ) {
                 Text(
                     text = stringResource(Res.string.mode_reset_default),
-                    color = AccentCyan,
-                    style = MaterialTheme.typography.bodySmall,
+                    color = KahvePrimary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 )
             }
         }
         Text(
             text = modeSourceNote(resolved.source),
             style = MaterialTheme.typography.labelSmall,
-            color = TextMuted,
+            color = MutedText,
             modifier = Modifier.alpha(if (!hasRule) 1f else 0f),
         )
         SegmentedSelector(
@@ -733,7 +762,7 @@ private fun MemberModeSheet(
         Text(
             text = ruleModeDescription(resolved.selectedMode),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            color = MutedText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

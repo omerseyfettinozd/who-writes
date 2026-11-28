@@ -84,6 +84,42 @@ fun formatDayHeader(
     }
 }
 
+/**
+ * Short day separator pill per DESIGN v2.2 §K1 ("Bugün", "Dün", "25 Kas").
+ */
+fun formatDayPill(
+    date: LocalDate,
+    today: LocalDate,
+    isEnglish: Boolean = false,
+): String {
+    val diffDays = today.toEpochDays() - date.toEpochDays()
+    return when (diffDays) {
+        0L -> if (isEnglish) "Today" else "Bugün"
+        1L -> if (isEnglish) "Yesterday" else "Dün"
+        else -> {
+            val monthShort = if (isEnglish) MONTHS_EN_SHORT[date.month.ordinal] else MONTHS_TR_SHORT[date.month.ordinal]
+            if (date.year == today.year) {
+                "${date.day} $monthShort"
+            } else {
+                "${date.day} $monthShort ${date.year}"
+            }
+        }
+    }
+}
+
+fun String.uppercaseLocalized(isEnglish: Boolean = false): String {
+    if (isEnglish) return uppercase()
+    val sb = StringBuilder(length)
+    for (ch in this) {
+        when (ch) {
+            'i' -> sb.append('İ')
+            'ı' -> sb.append('I')
+            else -> sb.append(ch.uppercaseChar())
+        }
+    }
+    return sb.toString()
+}
+
 fun formatRelativeDateTime(
     epochMs: Long,
     nowMs: Long,

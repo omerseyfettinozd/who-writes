@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -41,9 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.whowrites.core.ClientConnection
 import io.whowrites.model.ConnState
+import io.whowrites.model.RuleMode
 import io.whowrites.model.Session
 import io.whowrites.model.Status
 import io.whowrites.shared.resources.Res
@@ -61,7 +65,13 @@ import io.whowrites.shared.resources.feed_filter_sent
 import io.whowrites.shared.resources.feed_live_strip_title
 import io.whowrites.shared.resources.feed_select_prompt_subtitle
 import io.whowrites.shared.resources.feed_select_prompt_title
-import io.whowrites.shared.resources.feed_summary
+import io.whowrites.shared.resources.feed_stat_ghost
+import io.whowrites.shared.resources.feed_stat_sent
+import io.whowrites.shared.resources.feed_stat_today
+import io.whowrites.shared.resources.feed_subtitle_connecting
+import io.whowrites.shared.resources.feed_subtitle_disconnected
+import io.whowrites.shared.resources.feed_subtitle_listening
+import io.whowrites.shared.resources.feed_subtitle_paused
 import io.whowrites.shared.resources.feed_title
 import io.whowrites.shared.resources.status_connecting
 import io.whowrites.shared.resources.status_disconnected
@@ -69,29 +79,34 @@ import io.whowrites.shared.resources.status_listening
 import io.whowrites.shared.resources.status_paused_remaining
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.EmptyStateView
+import io.whowrites.ui.components.FeedDailyRowItem
+import io.whowrites.ui.components.FeedDayDetailBottomSheet
 import io.whowrites.ui.components.FilterChipRow
+import io.whowrites.ui.components.GroupedCardRow
 import io.whowrites.ui.components.LiveSessionChip
 import io.whowrites.ui.components.PauseSheetContent
 import io.whowrites.ui.components.QuickRuleDialog
 import io.whowrites.ui.components.SectionHeader
-import io.whowrites.ui.components.SessionCard
-import io.whowrites.ui.components.SessionDetailBottomSheet
 import io.whowrites.ui.components.SessionDetailContent
+import io.whowrites.ui.components.StatTile
 import io.whowrites.ui.components.StatusPill
 import io.whowrites.ui.components.WwSearchField
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentGreen
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgMain
-import io.whowrites.ui.theme.BgSurface
+import io.whowrites.ui.components.groupRowPosition
+import io.whowrites.ui.theme.CardOutline
+import io.whowrites.ui.theme.CayMedia
 import io.whowrites.ui.theme.Dimens
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.Shapes
+import io.whowrites.ui.theme.SutBackground
+import io.whowrites.ui.theme.TarcinText
+import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.dayKey
 import io.whowrites.util.formatDayHeader
 import io.whowrites.util.formatRemainingPause
+import io.whowrites.util.groupFeedSessionsByDay
 import io.whowrites.util.senderDisplayName
 import io.whowrites.viewmodel.FeedEmptyState
 import io.whowrites.viewmodel.FeedFilter
@@ -123,6 +138,8 @@ fun FeedScreen(
     onClearQuickRule: (Session) -> Unit,
     onToggleQuickVip: (Session) -> Unit,
     onOpenContact: (String) -> Unit,
+    onCopyText: (String) -> Unit,
+    onOpenWhatsAppChat: (String?) -> Unit,
     onPauseFor: (Long) -> Unit,
     onPauseUntilTomorrow: () -> Unit,
     onResumeNotifications: () -> Unit,
@@ -131,17 +148,66 @@ fun FeedScreen(
     var showPauseSheet by remember { mutableStateOf(false) }
     var ruleTargetSession by remember { mutableStateOf<Session?>(null) }
 
-    val selectedSession = uiState.selectedSession
+    val daySections = remember(uiState.items) { groupFeedSessionsByDay(uiState.items) }
+    val selectedRow = remember(daySections, uiState.selectedSessionId) {
+        val sid = uiState.selectedSessionId ?: return@remember null
+        daySections.asSequence()
+            .flatMap { it.rows.asSequence() }
+            .firstOrNull { row -> row.sessions.any { it.id == sid } }
+    }
+    val selectedLiveOnly = remember(selectedRow, uiState.liveSessions, uiState.selectedSessionId) {
+        if (selectedRow != null) {
+            null
+        } else {
+            uiState.selectedSessionId?.let { sid ->
+                uiState.liveSessions.firstOrNull { it.id == sid }
+            }
+        }
+    }
+
+    val targetForMute = selectedRow?.latestSession ?: selectedLiveOnly
+    val isSelectedMuted = remember(targetForMute, rulesState) {
+        if (targetForMute == null) {
+            false
+        } else {
+            val groupId = if (targetForMute.isGroup) targetForMute.chatId else ""
+            val contactId = if (targetForMute.isGroup) "" else targetForMute.senderId
+            val resolved = rulesState.resolve(
+                groupId = groupId,
+                contactId = contactId,
+                isGroupChat = targetForMute.isGroup,
+            )
+            resolved.hasOwnRule && resolved.selectedMode == RuleMode.LOG
+        }
+    }
+
+    fun toggleMuteFor(session: Session) {
+        val targetRuleSession = if (session.isGroup) session.copy(senderId = "") else session
+        val groupId = if (session.isGroup) session.chatId else ""
+        val contactId = if (session.isGroup) "" else session.senderId
+        val resolved = rulesState.resolve(
+            groupId = groupId,
+            contactId = contactId,
+            isGroupChat = session.isGroup,
+        )
+        if (resolved.hasOwnRule && resolved.selectedMode == RuleMode.LOG) {
+            onClearQuickRule(targetRuleSession)
+        } else {
+            onSetQuickRule(targetRuleSession, RuleMode.LOG)
+        }
+    }
 
     if (isDualPane) {
         Row(modifier = modifier.fillMaxSize()) {
             FeedListPane(
                 uiState = uiState,
+                daySections = daySections,
                 rulesState = rulesState,
                 connection = connection,
                 status = status,
                 isPaused = isPaused,
                 remainingPauseMs = remainingPauseMs,
+                isCompactLayout = false,
                 screenPadding = screenPadding,
                 searchFocusRequester = searchFocusRequester,
                 isEnglish = isEnglish,
@@ -151,7 +217,7 @@ fun FeedScreen(
                 onSelectSession = onSelectSession,
                 onLoadMore = onLoadMore,
                 onRetry = onRetry,
-                onDeleteSession = onDeleteSession,
+                onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
                 onSetQuickRule = onSetQuickRule,
                 onClearQuickRule = onClearQuickRule,
                 onToggleQuickVip = onToggleQuickVip,
@@ -160,21 +226,41 @@ fun FeedScreen(
                     .width(Dimens.DualPaneListWidth)
                     .fillMaxHeight(),
             )
-            VerticalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
+            VerticalDivider(color = CardOutline, thickness = Dimens.BorderWidth)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .background(BgMain),
+                    .background(SutBackground),
             ) {
-                if (selectedSession != null) {
+                if (selectedRow != null) {
                     SessionDetailContent(
-                        session = selectedSession,
+                        sessions = selectedRow.sessions,
+                        displayTitleOverride = selectedRow.displayTitle,
                         nowMs = uiState.nowMs,
                         onOpenContactHistory = onOpenContact,
-                        onOpenRulePicker = { ruleTargetSession = selectedSession },
-                        onDeleteSession = onDeleteSession,
+                        onOpenRulePicker = { ruleTargetSession = selectedRow.latestSession },
+                        onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
                         onClose = { onSelectSession(null) },
+                        onCopyText = onCopyText,
+                        onOpenWhatsApp = onOpenWhatsAppChat,
+                        isMuted = isSelectedMuted,
+                        onToggleMute = { toggleMuteFor(selectedRow.latestSession) },
+                        isEnglish = isEnglish,
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    )
+                } else if (selectedLiveOnly != null) {
+                    SessionDetailContent(
+                        sessions = listOf(selectedLiveOnly),
+                        nowMs = uiState.nowMs,
+                        onOpenContactHistory = onOpenContact,
+                        onOpenRulePicker = { ruleTargetSession = selectedLiveOnly },
+                        onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
+                        onClose = { onSelectSession(null) },
+                        onCopyText = onCopyText,
+                        onOpenWhatsApp = onOpenWhatsAppChat,
+                        isMuted = isSelectedMuted,
+                        onToggleMute = { toggleMuteFor(selectedLiveOnly) },
                         isEnglish = isEnglish,
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                     )
@@ -190,11 +276,13 @@ fun FeedScreen(
     } else {
         FeedListPane(
             uiState = uiState,
+            daySections = daySections,
             rulesState = rulesState,
             connection = connection,
             status = status,
             isPaused = isPaused,
             remainingPauseMs = remainingPauseMs,
+            isCompactLayout = true,
             screenPadding = screenPadding,
             searchFocusRequester = searchFocusRequester,
             isEnglish = isEnglish,
@@ -204,7 +292,7 @@ fun FeedScreen(
             onSelectSession = onSelectSession,
             onLoadMore = onLoadMore,
             onRetry = onRetry,
-            onDeleteSession = onDeleteSession,
+            onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
             onSetQuickRule = onSetQuickRule,
             onClearQuickRule = onClearQuickRule,
             onToggleQuickVip = onToggleQuickVip,
@@ -212,15 +300,33 @@ fun FeedScreen(
             modifier = modifier.fillMaxSize(),
         )
 
-        if (selectedSession != null) {
-            SessionDetailBottomSheet(
-                session = selectedSession,
+        if (selectedRow != null) {
+            FeedDayDetailBottomSheet(
+                row = selectedRow,
+                nowMs = uiState.nowMs,
+                isEnglish = isEnglish,
+                isMuted = isSelectedMuted,
+                onDismiss = { onSelectSession(null) },
+                onOpenContactHistory = onOpenContact,
+                onOpenRulePicker = { ruleTargetSession = selectedRow.latestSession },
+                onToggleMute = { toggleMuteFor(selectedRow.latestSession) },
+                onDeleteSessions = { ids -> ids.forEach(onDeleteSession) },
+                onCopyText = onCopyText,
+                onOpenWhatsApp = onOpenWhatsAppChat,
+            )
+        } else if (selectedLiveOnly != null) {
+            io.whowrites.ui.components.SessionDetailBottomSheet(
+                session = selectedLiveOnly,
                 nowMs = uiState.nowMs,
                 isEnglish = isEnglish,
                 onDismiss = { onSelectSession(null) },
                 onOpenContactHistory = onOpenContact,
-                onOpenRulePicker = { ruleTargetSession = selectedSession },
+                onOpenRulePicker = { ruleTargetSession = selectedLiveOnly },
                 onDeleteSession = onDeleteSession,
+                onCopyText = onCopyText,
+                onOpenWhatsApp = onOpenWhatsAppChat,
+                isMuted = isSelectedMuted,
+                onToggleMute = { toggleMuteFor(selectedLiveOnly) },
             )
         }
     }
@@ -230,7 +336,8 @@ fun FeedScreen(
         ModalBottomSheet(
             onDismissRequest = { showPauseSheet = false },
             sheetState = pauseSheetState,
-            containerColor = BgSurface,
+            containerColor = KremaSurface,
+            shape = Shapes.SheetTop,
         ) {
             PauseSheetContent(
                 isPaused = isPaused,
@@ -254,16 +361,23 @@ fun FeedScreen(
 
     ruleTargetSession?.let { target ->
         val groupId = if (target.isGroup) target.chatId else ""
+        val contactId = if (target.isGroup) "" else target.senderId
+        val targetRuleSession = if (target.isGroup) target.copy(senderId = "") else target
         val resolved = rulesState.resolve(
             groupId = groupId,
-            contactId = target.senderId,
+            contactId = contactId,
             isGroupChat = target.isGroup,
         )
+        val label = if (target.isGroup) {
+            target.chatTitle.orEmpty().ifBlank { target.chatName }.ifBlank { target.senderDisplayName() }
+        } else {
+            target.senderDisplayName()
+        }
         QuickRuleDialog(
-            targetName = target.senderDisplayName(),
+            targetName = label,
             resolved = resolved,
-            onConfirm = { mode -> onSetQuickRule(target, mode) },
-            onResetToDefault = { onClearQuickRule(target) },
+            onConfirm = { mode -> onSetQuickRule(targetRuleSession, mode) },
+            onResetToDefault = { onClearQuickRule(targetRuleSession) },
             onDismiss = { ruleTargetSession = null },
         )
     }
@@ -273,11 +387,13 @@ fun FeedScreen(
 @Composable
 private fun FeedListPane(
     uiState: FeedUiState,
+    daySections: List<io.whowrites.util.FeedDaySection>,
     rulesState: RuleStoreState,
     connection: ClientConnection,
     status: Status,
     isPaused: Boolean,
     remainingPauseMs: Long,
+    isCompactLayout: Boolean,
     screenPadding: Dp,
     searchFocusRequester: FocusRequester,
     isEnglish: Boolean,
@@ -287,7 +403,7 @@ private fun FeedListPane(
     onSelectSession: (String?) -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
-    onDeleteSession: (String) -> Unit,
+    onDeleteSessions: (List<String>) -> Unit,
     onSetQuickRule: (Session, String) -> Unit,
     onClearQuickRule: (Session) -> Unit,
     onToggleQuickVip: (Session) -> Unit,
@@ -295,6 +411,7 @@ private fun FeedListPane(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val headerHorizontal = if (isCompactLayout) Dimens.ScreenHeaderPaddingMobile else screenPadding
 
     val shouldLoadMore by remember(uiState.nextBefore, uiState.isLoadingMore, uiState.items.size) {
         derivedStateOf {
@@ -317,203 +434,262 @@ private fun FeedListPane(
     )
 
     val todayDate = remember(uiState.nowMs) { dayKey(uiState.nowMs) }
-    val groupedSessions = remember(uiState.items) {
-        uiState.items.groupBy { dayKey(it.startedAt) }
-    }
 
     Column(
-        modifier = modifier
-            .background(BgMain)
-            .padding(horizontal = screenPadding),
+        modifier = modifier.background(SutBackground),
     ) {
-        Spacer(modifier = Modifier.height(Dimens.Space16))
-
-        // Header row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = headerHorizontal),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
+            Spacer(modifier = Modifier.height(Dimens.Space20))
+
+            // Header row (`Main.dc.html` lines 22-31)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = stringResource(Res.string.feed_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = TextPrimary,
-                )
-                val today = uiState.overview?.today
-                if (today != null) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
-                        text = stringResource(
-                            Res.string.feed_summary,
-                            today.total,
-                            today.ghost,
-                            today.sent,
+                        text = stringResource(Res.string.feed_title),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = EspressoText,
+                    )
+                    Text(
+                        text = feedStatusSubtitle(
+                            connection = connection,
+                            status = status,
+                            isPaused = isPaused,
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MutedText,
                     )
                 }
+
+                ConnectionHeaderPill(
+                    connection = connection,
+                    status = status,
+                    isPaused = isPaused,
+                    remainingPauseMs = remainingPauseMs,
+                    isEnglish = isEnglish,
+                    onPausedClick = onStatusPillClick,
+                )
             }
 
-            ConnectionHeaderPill(
-                connection = connection,
-                status = status,
-                isPaused = isPaused,
-                remainingPauseMs = remainingPauseMs,
-                isEnglish = isEnglish,
-                onPausedClick = onStatusPillClick,
+            Spacer(modifier = Modifier.height(Dimens.Space14))
+
+            WwSearchField(
+                value = uiState.query,
+                onValueChange = onQueryChange,
+                focusRequester = searchFocusRequester,
             )
-        }
 
-        Spacer(modifier = Modifier.height(Dimens.Space12))
+            Spacer(modifier = Modifier.height(Dimens.Space12))
 
-        WwSearchField(
-            value = uiState.query,
-            onValueChange = onQueryChange,
-            focusRequester = searchFocusRequester,
-        )
-
-        Spacer(modifier = Modifier.height(Dimens.Space10))
-
-        // "Canlı" only makes sense while someone is typing (keep it if it is the active filter).
-        val visibleFilters = FeedFilter.entries.filter {
-            it != FeedFilter.LIVE || uiState.liveSessions.isNotEmpty() || uiState.filter == FeedFilter.LIVE
-        }
-        FilterChipRow(
-            items = visibleFilters,
-            selected = uiState.filter,
-            labelOf = { filterLabels[it] ?: it.name },
-            onSelect = onFilterChange,
-        )
-
-        Spacer(modifier = Modifier.height(Dimens.Space10))
-
-        val errorMsg = uiState.error ?: rulesState.error ?: (connection as? ClientConnection.Failed)?.reason
-        if (errorMsg != null) {
-            CoreErrorCard(
-                message = errorMsg,
-                onRetry = onRetry,
-                modifier = Modifier.padding(bottom = Dimens.Space12),
-            )
-        }
-
-        // Live strip
-        if (uiState.liveSessions.isNotEmpty()) {
-            SectionHeader(title = stringResource(Res.string.feed_live_strip_title))
-            LazyRow(
+            // 3-stat row (`Main.dc.html` lines 38-51 + §K3)
+            val today = uiState.overview?.today
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                contentPadding = PaddingValues(bottom = Dimens.Space10),
             ) {
-                items(
-                    items = uiState.liveSessions,
-                    key = { "live_${it.id}" },
-                ) { liveSession ->
-                    LiveSessionChip(
-                        session = liveSession,
-                        onClick = { onSelectSession(liveSession.id) },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
+                StatTile(
+                    label = stringResource(Res.string.feed_stat_today),
+                    value = (today?.total ?: 0).toString(),
+                    valueColor = KahvePrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    label = stringResource(Res.string.feed_stat_ghost),
+                    value = (today?.ghost ?: 0).toString(),
+                    valueColor = TarcinText,
+                    modifier = Modifier.weight(1f),
+                )
+                StatTile(
+                    label = stringResource(Res.string.feed_stat_sent),
+                    value = (today?.sent ?: 0).toString(),
+                    valueColor = CayMedia,
+                    modifier = Modifier.weight(1f),
+                )
             }
+
+            Spacer(modifier = Modifier.height(Dimens.Space10))
+
+            // Filter chips ("Canlı" only when someone is typing or currently selected)
+            val visibleFilters = FeedFilter.entries.filter {
+                it != FeedFilter.LIVE || uiState.liveSessions.isNotEmpty() || uiState.filter == FeedFilter.LIVE
+            }
+            FilterChipRow(
+                items = visibleFilters,
+                selected = uiState.filter,
+                labelOf = { filterLabels[it] ?: it.name },
+                dotColorOf = { filter ->
+                    when (filter) {
+                        FeedFilter.GHOST -> TarcinText
+                        FeedFilter.LIVE -> KahvePrimary
+                        else -> null
+                    }
+                },
+                onSelect = onFilterChange,
+            )
+
+            Spacer(modifier = Modifier.height(Dimens.Space8))
         }
 
-        when {
-            uiState.isLoading && uiState.items.isEmpty() -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = AccentCyan)
-                }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = screenPadding),
+        ) {
+            val errorMsg = uiState.error ?: rulesState.error ?: (connection as? ClientConnection.Failed)?.reason
+            if (errorMsg != null) {
+                CoreErrorCard(
+                    message = errorMsg,
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(bottom = Dimens.Space12),
+                )
             }
-            uiState.items.isEmpty() && errorMsg == null -> {
-                if (uiState.emptyState == FeedEmptyState.NO_MATCHES) {
-                    EmptyStateView(
-                        icon = Icons.Rounded.SearchOff,
-                        title = stringResource(Res.string.empty_feed_filtered_title),
-                        subtitle = stringResource(Res.string.empty_feed_filtered_subtitle),
-                        action = {
-                            TextButton(onClick = onClearFilters) {
-                                Text(
-                                    text = stringResource(Res.string.empty_feed_clear_filters),
-                                    color = AccentCyan,
-                                )
-                            }
-                        },
-                    )
-                } else {
-                    EmptyStateView(
-                        icon = Icons.Rounded.Visibility,
-                        title = stringResource(Res.string.empty_feed_title),
-                        subtitle = stringResource(Res.string.empty_feed_subtitle),
-                    )
-                }
-            }
-            else -> {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.CardSpacing),
-                    contentPadding = PaddingValues(bottom = Dimens.Space24),
-                ) {
-                    groupedSessions.forEach { (date, daySessions) ->
-                        stickyHeader(key = "header_$date") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(BgMain),
-                            ) {
-                                SectionHeader(
-                                    title = formatDayHeader(
-                                        date = date,
-                                        today = todayDate,
-                                        isEnglish = isEnglish,
-                                    ),
-                                )
-                            }
-                        }
 
-                        items(
-                            items = daySessions,
-                            key = { it.id },
-                        ) { session ->
-                            val resolved = rulesState.resolve(
-                                groupId = if (session.isGroup) session.chatId else "",
-                                contactId = session.senderId,
-                                isGroupChat = session.isGroup,
-                            )
-                            SessionCard(
-                                session = session,
-                                nowMs = uiState.nowMs,
-                                selected = session.id == uiState.selectedSessionId,
-                                isEnglish = isEnglish,
-                                onClick = { onSelectSession(session.id) },
-                                resolvedRule = resolved,
-                                onSetMode = { mode -> onSetQuickRule(session, mode) },
-                                onClearRule = { onClearQuickRule(session) },
-                                onToggleVip = if (!session.isGroup) {
-                                    { onToggleQuickVip(session) }
-                                } else {
-                                    null
-                                },
-                                onDelete = { onDeleteSession(session.id) },
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
+            if (uiState.liveSessions.isNotEmpty()) {
+                SectionHeader(
+                    title = stringResource(Res.string.feed_live_strip_title),
+                    isEnglish = isEnglish,
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                    contentPadding = PaddingValues(bottom = Dimens.Space10),
+                ) {
+                    items(
+                        items = uiState.liveSessions,
+                        key = { "live_${it.id}" },
+                    ) { liveSession ->
+                        LiveSessionChip(
+                            session = liveSession,
+                            onClick = { onSelectSession(liveSession.id) },
+                            modifier = Modifier.animateItem(),
+                        )
                     }
+                }
+            }
 
-                    if (uiState.isLoadingMore) {
-                        item(key = "loading_more") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Dimens.Space16),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(color = AccentCyan)
+            when {
+                uiState.isLoading && uiState.items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = KahvePrimary)
+                    }
+                }
+                uiState.items.isEmpty() && errorMsg == null -> {
+                    if (uiState.emptyState == FeedEmptyState.NO_MATCHES) {
+                        EmptyStateView(
+                            icon = Icons.Rounded.SearchOff,
+                            title = stringResource(Res.string.empty_feed_filtered_title),
+                            subtitle = stringResource(Res.string.empty_feed_filtered_subtitle),
+                            action = {
+                                TextButton(onClick = onClearFilters) {
+                                    Text(
+                                        text = stringResource(Res.string.empty_feed_clear_filters),
+                                        color = KahvePrimary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            },
+                        )
+                    } else {
+                        EmptyStateView(
+                            icon = Icons.Rounded.Visibility,
+                            title = stringResource(Res.string.empty_feed_title),
+                            subtitle = stringResource(Res.string.empty_feed_subtitle),
+                        )
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = Dimens.Space24),
+                    ) {
+                        daySections.forEachIndexed { sectionIndex, section ->
+                            val isTodaySection = section.date == todayDate
+                            stickyHeader(key = "header_${section.date}") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(SutBackground)
+                                        .padding(top = if (sectionIndex == 0) Dimens.Space6 else Dimens.Space14),
+                                ) {
+                                    SectionHeader(
+                                        title = formatDayHeader(
+                                            date = section.date,
+                                            today = todayDate,
+                                            isEnglish = isEnglish,
+                                        ),
+                                        isEnglish = isEnglish,
+                                    )
+                                }
+                            }
+
+                            itemsIndexed(
+                                items = section.rows,
+                                key = { _, row -> row.key },
+                            ) { idx, row ->
+                                val latest = row.latestSession
+                                val ruleGroupId = if (row.isGroup) row.chatId else ""
+                                val ruleContactId = if (row.isGroup) "" else latest.senderId
+                                val resolved = rulesState.resolve(
+                                    groupId = ruleGroupId,
+                                    contactId = ruleContactId,
+                                    isGroupChat = row.isGroup,
+                                )
+                                val rowTargetSession = if (row.isGroup) latest.copy(senderId = "") else latest
+                                val isRowSelected = uiState.selectedSessionId != null &&
+                                    row.sessions.any { it.id == uiState.selectedSessionId }
+
+                                GroupedCardRow(
+                                    position = groupRowPosition(idx, section.rows.size),
+                                    dividerStartIndent = 70.dp,
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    FeedDailyRowItem(
+                                        row = row,
+                                        isToday = isTodaySection,
+                                        nowMs = uiState.nowMs,
+                                        selected = isRowSelected,
+                                        isEnglish = isEnglish,
+                                        onClick = { onSelectSession(latest.id) },
+                                        resolvedRule = resolved,
+                                        onSetMode = { mode -> onSetQuickRule(rowTargetSession, mode) },
+                                        onClearRule = { onClearQuickRule(rowTargetSession) },
+                                        onToggleVip = if (!row.isGroup) {
+                                            { onToggleQuickVip(latest) }
+                                        } else {
+                                            null
+                                        },
+                                        onDeleteDaySessions = {
+                                            onDeleteSessions(row.sessions.map { it.id })
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (uiState.isLoadingMore) {
+                            item(key = "loading_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(Dimens.Space16),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(color = KahvePrimary)
+                                }
                             }
                         }
                     }
@@ -521,6 +697,21 @@ private fun FeedListPane(
             }
         }
     }
+}
+
+@Composable
+private fun feedStatusSubtitle(
+    connection: ClientConnection,
+    status: Status,
+    isPaused: Boolean,
+): String = when {
+    isPaused -> stringResource(Res.string.feed_subtitle_paused)
+    connection is ClientConnection.Failed -> stringResource(Res.string.feed_subtitle_disconnected)
+    connection is ClientConnection.Connecting ||
+        status.conn == ConnState.CONNECTING ||
+        status.conn == ConnState.PAIRING -> stringResource(Res.string.feed_subtitle_connecting)
+    status.conn == ConnState.CONNECTED -> stringResource(Res.string.feed_subtitle_listening)
+    else -> stringResource(Res.string.feed_subtitle_disconnected)
 }
 
 @Composable
@@ -537,14 +728,17 @@ private fun ConnectionHeaderPill(
             val remaining = formatRemainingPause(remainingPauseMs, isEnglish = isEnglish)
             StatusPill(
                 text = stringResource(Res.string.status_paused_remaining, remaining),
-                color = AccentAmber,
+                contentColor = WwColors.ConnectingFg,
+                containerColor = WwColors.ConnectingBg,
                 onClick = onPausedClick,
             )
         }
         connection is ClientConnection.Failed -> {
             StatusPill(
                 text = stringResource(Res.string.status_disconnected),
-                color = AccentRed,
+                contentColor = WwColors.ErrorFg,
+                containerColor = WwColors.ErrorBg,
+                borderColor = WwColors.ErrorStroke,
             )
         }
         connection is ClientConnection.Connecting ||
@@ -552,20 +746,25 @@ private fun ConnectionHeaderPill(
             status.conn == ConnState.PAIRING -> {
             StatusPill(
                 text = stringResource(Res.string.status_connecting),
-                color = AccentAmber,
+                contentColor = WwColors.ConnectingFg,
+                containerColor = WwColors.ConnectingBg,
             )
         }
         status.conn == ConnState.CONNECTED -> {
             StatusPill(
                 text = stringResource(Res.string.status_listening),
-                color = AccentGreen,
+                contentColor = WwColors.ListeningFg,
+                containerColor = WwColors.ListeningBg,
+                dotColor = WwColors.ListeningDot,
                 onClick = onPausedClick,
             )
         }
         else -> {
             StatusPill(
                 text = stringResource(Res.string.status_disconnected),
-                color = AccentRed,
+                contentColor = WwColors.ErrorFg,
+                containerColor = WwColors.ErrorBg,
+                borderColor = WwColors.ErrorStroke,
             )
         }
     }

@@ -44,7 +44,7 @@
     <string name="error_core_connection">Çekirdeğe bağlanılamadı</string>
 
     <!-- Feed -->
-    <string name="feed_title">Yazma Akışı</string>
+    <string name="feed_title">Akış</string>
     <string name="feed_summary">Bugün %1$d · Yazıp silen %2$d · Gönderen %3$d</string>
     <string name="feed_filter_all">Tümü</string>
     <string name="feed_filter_live">Canlı</string>
@@ -333,4 +333,69 @@
     <string name="settings_rules_desc">Kimden, hangi durumda bildirim alacağını belirler.</string>
     <string name="rules_quiet_range">Saat aralığı</string>
     <string name="rules_advanced_toggle">Gelişmiş zamanlamalar</string>
+
+    <!-- v2.2 Sütlü Kahve -->
+    <string name="feed_subtitle_listening">Tüm sohbetler izleniyor</string>
+    <string name="feed_subtitle_paused">Bildirimler duraklatıldı</string>
+    <string name="feed_subtitle_connecting">WhatsApp bağlantısı kuruluyor</string>
+    <string name="feed_subtitle_disconnected">Bağlantı bekleniyor</string>
+    <string name="feed_stat_today">bugün</string>
+    <string name="feed_stat_ghost">yazıp sildi</string>
+    <string name="feed_stat_sent">gönderdi</string>
+    <string name="feed_tag_group">grup</string>
+    <string name="feed_row_count_today">Bugün %1$d kez yazdı</string>
+    <string name="feed_row_count_today_ghost">Bugün %1$d kez yazdı · %2$d yazıp sildi</string>
+    <string name="feed_row_count_other">%1$d kez yazdı</string>
+    <string name="feed_row_count_other_ghost">%1$d kez yazdı · %2$d yazıp sildi</string>
+    <string name="feed_detail_header_meta">%1$s · %2$d oturum</string>
+    <string name="feed_detail_open_all_history">Tüm geçmişi aç</string>
+    <string name="feed_detail_action_copy">Kopyala</string>
+    <string name="feed_detail_action_whatsapp">WhatsApp\'ta aç</string>
+    <string name="feed_detail_action_rule">Kural</string>
+    <string name="feed_detail_mute_person">Bu kişiyi sustur</string>
+    <string name="feed_detail_mute_group">Bu grubu sustur</string>
+    <string name="feed_detail_unmute">Susturmayı kaldır</string>
+    <string name="feed_detail_delete_records">Bu kayıtları sil</string>
+    <string name="feed_detail_delete_records_message">Bu güne ait %1$d yazma kaydı kalıcı olarak silinecek.</string>
+
+    <string name="chats_chip_people_count">Kişiler %1$d</string>
+    <string name="chats_chip_groups_count">Gruplar %1$d</string>
+    <string name="chats_section_people">KİŞİLER</string>
+    <string name="chats_section_groups">GRUPLAR</string>
+    <string name="chats_search_cd">Sohbetlerde ara</string>
+    <string name="chat_badge_ghost">%1$d yazıp sildi</string>
+
+    <string name="detail_sessions_count">%1$d oturum</string>
+    <string name="detail_bubble_ghost_label">Yazdı ama göndermedi</string>
+    <string name="detail_bubble_ghost_audio_label">Ses kaydetti ama göndermedi</string>
+    <string name="detail_privacy_footer">Mesaj içeriği okunmaz · cihazda saklanır</string>
+
+    <string name="settings_health_ok_title">Dinleme sağlıklı</string>
+    <string name="settings_health_warn_title">Dikkat gerekiyor</string>
+    <string name="settings_health_error_title">Bağlantı yok</string>
+    <string name="settings_health_cell_wa_ok">WhatsApp bağlı</string>
+    <string name="settings_health_cell_wa_warn">WhatsApp: Bağlı değil</string>
+    <string name="settings_health_cell_perm_ok">Bildirim izni</string>
+    <string name="settings_health_cell_perm_warn">Bildirim izni: Ver</string>
+    <string name="settings_health_cell_battery_ok">Pil muafiyeti</string>
+    <string name="settings_health_cell_battery_warn">Pil: Kısıtlı</string>
+    <string name="settings_health_cell_autostart_android">Oto. başlatma: Ayarla</string>
+    <string name="settings_health_cell_daemon_ok">Servis çalışıyor</string>
+    <string name="settings_health_cell_daemon_warn">Servis: Kapalı</string>
+    <string name="settings_health_cell_autostart_on">Oto. başlatma: Açık</string>
+    <string name="settings_health_cell_autostart_off">Oto. başlatma: Kapalı</string>
+    <string name="settings_health_cell_notify_sound">Bildirimler: Sesli</string>
+    <string name="settings_health_cell_notify_silent">Bildirimler: Sessiz</string>
+    <string name="settings_section_rules">BİLDİRİM KURALLARI</string>
+    <string name="settings_section_custom_rules">ÖZEL KURALLAR</string>
+    <string name="settings_section_privacy">GİZLİLİK</string>
+    <string name="settings_section_retention">SAKLAMA</string>
+    <string name="settings_section_data">VERİ</string>
+    <string name="settings_section_account">HESAP</string>
+    <string name="settings_section_about">HAKKINDA</string>
+    <string name="settings_retention_unlimited_short">Süresiz</string>
+    <string name="settings_retention_keep_label">Kayıtları sakla</string>
+    <string name="settings_export_row">Dışa aktar</string>
+    <string name="settings_reconnect">Bağlantıyı yenile</string>
+    <string name="settings_custom_retention_note">Mevcut saklama süresi: %1$d gün</string>
 </resources>

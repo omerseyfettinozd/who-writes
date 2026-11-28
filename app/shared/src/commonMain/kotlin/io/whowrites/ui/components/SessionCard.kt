@@ -7,6 +7,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,29 +20,36 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,66 +57,105 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.whowrites.model.RuleMode
 import io.whowrites.model.Session
 import io.whowrites.model.SessionMedia
 import io.whowrites.model.SessionReason
+import io.whowrites.model.SessionState
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_close
+import io.whowrites.shared.resources.action_copied
 import io.whowrites.shared.resources.action_delete
-import io.whowrites.shared.resources.feed_detail_contact_history
-import io.whowrites.shared.resources.feed_detail_contact_rule
+import io.whowrites.shared.resources.detail_bubble_ghost_audio_label
+import io.whowrites.shared.resources.detail_bubble_ghost_label
+import io.whowrites.shared.resources.feed_detail_action_copy
+import io.whowrites.shared.resources.feed_detail_action_rule
+import io.whowrites.shared.resources.feed_detail_action_whatsapp
 import io.whowrites.shared.resources.feed_detail_delete
 import io.whowrites.shared.resources.feed_detail_delete_message
+import io.whowrites.shared.resources.feed_detail_delete_records
+import io.whowrites.shared.resources.feed_detail_delete_records_message
 import io.whowrites.shared.resources.feed_detail_delete_title
-import io.whowrites.shared.resources.feed_detail_duration
-import io.whowrites.shared.resources.feed_detail_ended
+import io.whowrites.shared.resources.feed_detail_header_meta
+import io.whowrites.shared.resources.feed_detail_mute_group
+import io.whowrites.shared.resources.feed_detail_mute_person
 import io.whowrites.shared.resources.feed_detail_ongoing
-import io.whowrites.shared.resources.feed_detail_reason
-import io.whowrites.shared.resources.feed_detail_signals
-import io.whowrites.shared.resources.feed_detail_started
-import io.whowrites.shared.resources.feed_detail_state
-import io.whowrites.shared.resources.feed_detail_title
+import io.whowrites.shared.resources.feed_detail_open_all_history
+import io.whowrites.shared.resources.feed_signals_count
+import io.whowrites.shared.resources.feed_detail_unmute
 import io.whowrites.shared.resources.feed_recorded_duration
+import io.whowrites.shared.resources.feed_row_count_other
+import io.whowrites.shared.resources.feed_row_count_other_ghost
+import io.whowrites.shared.resources.feed_row_count_today
+import io.whowrites.shared.resources.feed_row_count_today_ghost
 import io.whowrites.shared.resources.feed_typed_duration
 import io.whowrites.shared.resources.reason_disconnect
 import io.whowrites.shared.resources.reason_late_message
 import io.whowrites.shared.resources.reason_none
 import io.whowrites.shared.resources.reason_paused
 import io.whowrites.shared.resources.reason_timeout
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgSurface
-import io.whowrites.ui.theme.BgSurfaceAlt
+import io.whowrites.ui.theme.BubbleWhite
+import io.whowrites.ui.theme.CardOutline
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.DividerLine
+import io.whowrites.ui.theme.ErrorRed
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.SecondaryButtonBg
+import io.whowrites.ui.theme.SecondaryText
+import io.whowrites.ui.theme.SectionHeaderColor
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
-import io.whowrites.util.chatDisplayName
+import io.whowrites.ui.theme.SubtleHintText
+import io.whowrites.ui.theme.SutBackground
+import io.whowrites.ui.theme.TarcinBodyText
+import io.whowrites.ui.theme.TarcinBorder
+import io.whowrites.ui.theme.TarcinContainer
+import io.whowrites.ui.theme.TarcinDark
+import io.whowrites.ui.theme.TarcinText
+import io.whowrites.ui.theme.avatarPaletteForName
+import io.whowrites.util.FeedDailyRow
+import io.whowrites.util.dayKey
 import io.whowrites.util.formatClockTime
 import io.whowrites.util.formatClockTimeWithSeconds
+import io.whowrites.util.formatDayPill
 import io.whowrites.util.formatDuration
 import io.whowrites.util.liveDurationMs
 import io.whowrites.util.senderDisplayName
+import io.whowrites.util.stripJidDomain
+import io.whowrites.util.whatsAppDigits
 import io.whowrites.viewmodel.ResolvedRuleMode
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Reusable pulsing border alpha for live typing cards (AccentCyan 0.35..0.7, 1200ms).
+ * Reusable pulsing border alpha for live typing cards (Kahve 0.40..0.85, 1200ms).
  */
 @Composable
 fun rememberLiveBorderAlpha(): Float {
     val transition = rememberInfiniteTransition(label = "liveBorder")
     val alpha by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.70f,
+        initialValue = 0.40f,
+        targetValue = 0.85f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1200),
             repeatMode = RepeatMode.Reverse,
@@ -118,7 +166,7 @@ fun rememberLiveBorderAlpha(): Float {
 }
 
 /**
- * Compact horizontal live-strip card shown at the top of Feed when someone is typing.
+ * Compact horizontal live-strip chip shown at the top of Feed when someone is typing.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -135,12 +183,14 @@ fun LiveSessionChip(
     Surface(
         modifier = modifier
             .widthIn(min = 148.dp, max = 220.dp)
-            .clip(Shapes.Card)
+            .clip(Shapes.StatCard)
             .hoverable(interactionSource)
             .combinedClickable(onClick = onClick),
-        color = if (isHovered) BgSurfaceAlt else BgSurface,
-        shape = Shapes.Card,
-        border = BorderStroke(Dimens.BorderWidth, AccentCyan.copy(alpha = borderAlpha)),
+        color = if (isHovered) LatteSurfaceVariant else KremaSurface,
+        shape = Shapes.StatCard,
+        border = BorderStroke(Dimens.BorderWidth, KahvePrimary.copy(alpha = borderAlpha)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Dimens.Space12, vertical = Dimens.Space10),
@@ -155,72 +205,105 @@ fun LiveSessionChip(
                 Text(
                     text = name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = EspressoText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                TypingDots(color = AccentCyan, dotSize = Dimens.TypingDotSize)
+                TypingDots(color = KahvePrimary, dotSize = Dimens.TypingDotSize)
             }
         }
     }
 }
 
 /**
- * Session card per DESIGN §3.1, supporting live ticking duration, pulsing cyan border,
- * desktop hover, long-press and right-click quick rule + confirmed delete menu.
+ * Single daily row per contact or group inside a day card (`Main.dc.html` + DESIGN v2.2 §K3).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SessionCard(
-    session: Session,
+fun FeedDailyRowItem(
+    row: FeedDailyRow,
+    isToday: Boolean,
     nowMs: Long,
     onClick: () -> Unit,
-    resolvedRule: ResolvedRuleMode? = null,
-    onSetMode: ((String) -> Unit)? = null,
-    onClearRule: (() -> Unit)? = null,
-    onToggleVip: (() -> Unit)? = null,
-    onDelete: (() -> Unit)? = null,
+    resolvedRule: ResolvedRuleMode,
+    onSetMode: (String) -> Unit,
+    onClearRule: () -> Unit,
+    onToggleVip: (() -> Unit)?,
+    onDeleteDaySessions: () -> Unit,
     selected: Boolean = false,
     isEnglish: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val isLive = session.isOpen
-    val liveAlpha = if (isLive) rememberLiveBorderAlpha() else 1f
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    val borderColor = when {
-        isLive -> AccentCyan.copy(alpha = liveAlpha)
-        selected -> AccentCyan.copy(alpha = 0.65f)
-        else -> StrokeSubtle
-    }
-    val containerColor = when {
-        selected -> BgSurfaceAlt
-        isHovered -> BgSurfaceAlt
-        else -> BgSurface
+    val latest = row.latestSession
+    val bgColor = when {
+        selected -> LatteSurfaceVariant.copy(alpha = 0.7f)
+        isHovered -> LatteSurfaceVariant.copy(alpha = 0.45f)
+        else -> Color.Transparent
     }
 
-    val senderName = session.senderDisplayName()
-    val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
-    val durationLabel = if (session.media == SessionMedia.AUDIO) {
+    val durationText = formatDuration(latest.liveDurationMs(nowMs), isEnglish = isEnglish)
+    val latestDuration = if (latest.media == SessionMedia.AUDIO) {
         stringResource(Res.string.feed_recorded_duration, durationText)
     } else {
         stringResource(Res.string.feed_typed_duration, durationText)
     }
 
-    val hasRuleMenu = resolvedRule != null && onSetMode != null && onClearRule != null
-    val hasMenu = hasRuleMenu || onDelete != null
+    val summaryLine = if (row.totalCount > 1) {
+        val baseCount = if (isToday) {
+            if (row.ghostCount > 0) {
+                stringResource(Res.string.feed_row_count_today_ghost, row.totalCount, row.ghostCount)
+            } else {
+                stringResource(Res.string.feed_row_count_today, row.totalCount)
+            }
+        } else {
+            if (row.ghostCount > 0) {
+                stringResource(Res.string.feed_row_count_other_ghost, row.totalCount, row.ghostCount)
+            } else {
+                stringResource(Res.string.feed_row_count_other, row.totalCount)
+            }
+        }
+        buildAnnotatedString {
+            val dotIdx = baseCount.indexOf(" · ")
+            if (dotIdx >= 0 && row.ghostCount > 0) {
+                withStyle(SpanStyle(color = SecondaryText)) {
+                    append(baseCount.substring(0, dotIdx + 3))
+                }
+                withStyle(SpanStyle(color = TarcinText, fontWeight = FontWeight.Bold)) {
+                    append(baseCount.substring(dotIdx + 3))
+                }
+            } else {
+                withStyle(SpanStyle(color = SecondaryText)) {
+                    append(baseCount)
+                }
+            }
+        }
+    } else {
+        buildAnnotatedString {
+            if (row.isGroup) {
+                withStyle(SpanStyle(color = MutedText, fontWeight = FontWeight.SemiBold)) {
+                    append(latest.senderDisplayName())
+                    append(" · ")
+                }
+            }
+            withStyle(SpanStyle(color = SecondaryText)) {
+                append(latestDuration)
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        Surface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Shapes.Card)
+                .heightIn(min = Dimens.MinListRowHeight)
+                .background(bgColor)
                 .hoverable(interactionSource)
-                .pointerInput(hasMenu) {
-                    if (!hasMenu) return@pointerInput
+                .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -234,185 +317,193 @@ fun SessionCard(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = onClick,
-                    onLongClick = if (hasMenu) {
-                        { menuExpanded = true }
-                    } else {
-                        null
-                    },
-                ),
-            color = containerColor,
-            shape = Shapes.Card,
-            border = BorderStroke(Dimens.BorderWidth, borderColor),
+                    onLongClick = { menuExpanded = true },
+                )
+                .padding(horizontal = Dimens.RowHorizontalPadding, vertical = Dimens.Space14),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Dimens.CardPadding),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
-                verticalAlignment = Alignment.Top,
+            Avatar(
+                name = row.displayTitle,
+                size = Dimens.AvatarRow,
+                isGroup = row.isGroup,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Avatar(name = senderName, size = Dimens.AvatarSmall)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.Space6),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = senderName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isLive) {
-                            TypingDots(color = AccentCyan)
-                        } else {
-                            Text(
-                                text = formatClockTime(session.startedAt),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                            )
-                        }
+                    Text(
+                        text = row.displayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = EspressoText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (row.isGroup) {
+                        GroupTagPill()
                     }
-
-                    if (session.isGroup) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Groups,
-                                contentDescription = null,
-                                tint = AccentAmber,
-                                modifier = Modifier.size(Dimens.IconVip),
-                            )
-                            Text(
-                                text = session.chatDisplayName(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AccentAmber,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                    ) {
-                        SessionStateBadge(
-                            state = session.state,
-                            media = session.media,
-                            showLiveDots = false,
-                        )
+                    SessionStateBadge(
+                        state = latest.state,
+                        media = latest.media,
+                        showLiveDots = false,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (row.isLive) {
+                        TypingDots(color = KahvePrimary)
+                    } else {
                         Text(
-                            text = durationLabel,
+                            text = formatClockTime(latest.startedAt),
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
+                            color = MutedText,
                             maxLines = 1,
                         )
                     }
                 }
+
+                Text(
+                    text = summaryLine,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 
-        if (hasMenu) {
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                containerColor = BgSurface,
-            ) {
-                if (resolvedRule != null && onSetMode != null && onClearRule != null) {
-                    RuleQuickMenuItems(
-                        resolved = resolvedRule,
-                        isGroupChat = session.isGroup,
-                        onDismiss = { menuExpanded = false },
-                        onSetMode = onSetMode,
-                        onClearMode = onClearRule,
-                        onToggleVip = if (!session.isGroup) onToggleVip else null,
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            containerColor = KremaSurface,
+        ) {
+            RuleQuickMenuItems(
+                resolved = resolvedRule,
+                isGroupChat = row.isGroup,
+                onDismiss = { menuExpanded = false },
+                onSetMode = onSetMode,
+                onClearMode = onClearRule,
+                onToggleVip = if (!row.isGroup) onToggleVip else null,
+            )
+            HorizontalDivider(color = DividerLine)
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = if (row.totalCount > 1) {
+                            stringResource(Res.string.feed_detail_delete_records)
+                        } else {
+                            stringResource(Res.string.feed_detail_delete)
+                        },
+                        color = ErrorRed,
                     )
-                }
-                if (onDelete != null) {
-                    if (hasRuleMenu) {
-                        HorizontalDivider(color = StrokeSubtle)
-                    }
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(Res.string.feed_detail_delete),
-                                color = AccentRed,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = AccentRed,
-                                modifier = Modifier.size(Dimens.IconInline),
-                            )
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            confirmDelete = true
-                        },
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = null,
+                        tint = ErrorRed,
+                        modifier = Modifier.size(Dimens.IconInline),
                     )
-                }
-            }
+                },
+                onClick = {
+                    menuExpanded = false
+                    confirmDelete = true
+                },
+            )
         }
     }
 
-    if (confirmDelete && onDelete != null) {
+    if (confirmDelete) {
         ConfirmActionDialog(
             title = stringResource(Res.string.feed_detail_delete_title),
-            message = stringResource(Res.string.feed_detail_delete_message),
+            message = if (row.totalCount > 1) {
+                stringResource(Res.string.feed_detail_delete_records_message, row.totalCount)
+            } else {
+                stringResource(Res.string.feed_detail_delete_message)
+            },
             confirmText = stringResource(Res.string.action_delete),
-            confirmColor = AccentRed,
-            onConfirm = onDelete,
+            confirmColor = ErrorRed,
+            onConfirm = onDeleteDaySessions,
             onDismiss = { confirmDelete = false },
         )
     }
 }
 
 /**
- * Compact history card used on contact and group detail screens: status badge + duration on
- * the left, clock time on the right. [showSender] adds the sender title on top (group history).
- * Tapping opens session details ([onClick]); long-press / right-click opens confirmed delete when
- * [onDelete] is provided.
+ * Chat-bubble session card used in Contact Detail and Group Pulse (`SohbetDetay.dc.html` + §K3).
+ * Abandoned sessions use Tarcin container fill + dashed #C46A45 border; groups show sender name
+ * in that sender's avatar content color.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SessionHistoryCard(
+fun SessionBubbleCard(
     session: Session,
     nowMs: Long,
     showSender: Boolean,
+    stackedWithNext: Boolean = false,
     onClick: () -> Unit,
     onDelete: (() -> Unit)?,
     modifier: Modifier = Modifier,
     isEnglish: Boolean = false,
 ) {
     val isLive = session.isOpen
+    val isAbandoned = session.state == SessionState.ABANDONED
+    val isAudio = session.media == SessionMedia.AUDIO || session.media == SessionMedia.MIXED
     val liveAlpha = if (isLive) rememberLiveBorderAlpha() else 1f
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+
     val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
-    val durationLabel = if (session.media == SessionMedia.AUDIO) {
+    val durationLabel = if (isAudio) {
         stringResource(Res.string.feed_recorded_duration, durationText)
     } else {
         stringResource(Res.string.feed_typed_duration, durationText)
     }
+    val bubbleShape = if (stackedWithNext && !isAbandoned) Shapes.BubbleStacked else Shapes.BubbleSingle
+    val senderName = session.senderDisplayName()
+    val senderColor = avatarPaletteForName(senderName).content
+
+    val containerColor = when {
+        isAbandoned -> TarcinContainer
+        isHovered -> LatteSurfaceVariant.copy(alpha = 0.45f)
+        else -> BubbleWhite
+    }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        Surface(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(Shapes.Card)
+                .widthIn(max = 360.dp)
+                .clip(bubbleShape)
+                .background(containerColor)
+                .drawBehind {
+                    val outline = bubbleShape.createOutline(size, layoutDirection, this)
+                    if (isAbandoned) {
+                        drawOutline(
+                            outline = outline,
+                            color = TarcinBorder,
+                            style = Stroke(
+                                width = 1.2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
+                            ),
+                        )
+                    } else {
+                        val borderColor = if (isLive) {
+                            KahvePrimary.copy(alpha = liveAlpha)
+                        } else {
+                            CardOutline
+                        }
+                        drawOutline(
+                            outline = outline,
+                            color = borderColor,
+                            style = Stroke(width = 1.dp.toPx()),
+                        )
+                    }
+                }
                 .hoverable(interactionSource)
                 .pointerInput(onDelete != null) {
                     if (onDelete == null) return@pointerInput
@@ -434,67 +525,102 @@ fun SessionHistoryCard(
                     } else {
                         null
                     },
-                ),
-            color = if (isHovered) BgSurfaceAlt else BgSurface,
-            shape = Shapes.Card,
-            border = BorderStroke(
-                Dimens.BorderWidth,
-                if (isLive) AccentCyan.copy(alpha = liveAlpha) else StrokeSubtle,
-            ),
+                )
+                .padding(horizontal = Dimens.Space12, vertical = Dimens.Space8),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimens.Space12, vertical = Dimens.Space10),
-                verticalArrangement = Arrangement.spacedBy(Dimens.Space6),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (showSender) {
                     Text(
-                        text = session.senderDisplayName(),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        text = senderName,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = senderColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                ) {
-                    SessionStateBadge(state = session.state, media = session.media, showLiveDots = false)
-                    Text(
-                        text = durationLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (isLive) {
-                        TypingDots(color = AccentCyan)
-                    } else {
+
+                if (isAbandoned) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Undo,
+                            contentDescription = null,
+                            tint = TarcinDark,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (isAudio) {
+                                    Res.string.detail_bubble_ghost_audio_label
+                                } else {
+                                    Res.string.detail_bubble_ghost_label
+                                },
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TarcinDark,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space10),
+                    ) {
+                        Text(
+                            text = durationLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = TarcinBodyText,
+                        )
                         Text(
                             text = formatClockTime(session.startedAt),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
+                            fontSize = 12.sp,
+                            color = TarcinDark,
                         )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+                    ) {
+                        SessionStateBadge(
+                            state = session.state,
+                            media = session.media,
+                            showLiveDots = false,
+                        )
+                        Text(
+                            text = durationLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = EspressoText,
+                        )
+                        if (isLive) {
+                            TypingDots(color = KahvePrimary)
+                        } else {
+                            Text(
+                                text = formatClockTime(session.startedAt),
+                                fontSize = 12.sp,
+                                color = MutedText,
+                            )
+                        }
                     }
                 }
             }
         }
+
         if (onDelete != null) {
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
-                containerColor = BgSurface,
+                containerColor = KremaSurface,
             ) {
                 DropdownMenuItem(
-                    text = { Text(text = stringResource(Res.string.feed_detail_delete), color = AccentRed) },
+                    text = { Text(text = stringResource(Res.string.feed_detail_delete), color = ErrorRed) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Delete,
                             contentDescription = null,
-                            tint = AccentRed,
+                            tint = ErrorRed,
                             modifier = Modifier.size(Dimens.IconInline),
                         )
                     },
@@ -512,7 +638,7 @@ fun SessionHistoryCard(
             title = stringResource(Res.string.feed_detail_delete_title),
             message = stringResource(Res.string.feed_detail_delete_message),
             confirmText = stringResource(Res.string.action_delete),
-            confirmColor = AccentRed,
+            confirmColor = ErrorRed,
             onConfirm = onDelete,
             onDismiss = { confirmDelete = false },
         )
@@ -529,8 +655,7 @@ fun sessionReasonLabel(reason: String): String = when (reason) {
 }
 
 /**
- * Shared bottom-sheet wrapper around [SessionDetailContent] used by Feed, Contact Detail,
- * and Group Pulse.
+ * Shared bottom-sheet wrapper for single-session details (Contact Detail & Group Pulse).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -542,15 +667,20 @@ fun SessionDetailBottomSheet(
     onOpenContactHistory: ((String) -> Unit)?,
     onOpenRulePicker: () -> Unit,
     onDeleteSession: (String) -> Unit,
+    onCopyText: ((String) -> Unit)? = null,
+    onOpenWhatsApp: ((String?) -> Unit)? = null,
+    isMuted: Boolean = false,
+    onToggleMute: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = BgSurface,
+        containerColor = KremaSurface,
+        shape = Shapes.SheetTop,
     ) {
         SessionDetailContent(
-            session = session,
+            sessions = listOf(session),
             nowMs = nowMs,
             onOpenContactHistory = onOpenContactHistory?.let { open ->
                 { contactId ->
@@ -559,10 +689,15 @@ fun SessionDetailBottomSheet(
                 }
             },
             onOpenRulePicker = onOpenRulePicker,
-            onDeleteSession = { id ->
-                onDeleteSession(id)
+            onDeleteSessions = { ids ->
+                ids.forEach(onDeleteSession)
                 onDismiss()
             },
+            onClose = onDismiss,
+            onCopyText = onCopyText,
+            onOpenWhatsApp = onOpenWhatsApp,
+            isMuted = isMuted,
+            onToggleMute = onToggleMute,
             isEnglish = isEnglish,
             modifier = Modifier.verticalScroll(rememberScrollState()),
         )
@@ -570,161 +705,309 @@ fun SessionDetailBottomSheet(
 }
 
 /**
- * Detailed session inspector rendered inside either a mobile ModalBottomSheet or a desktop side pane.
+ * NR Detay bottom sheet for a daily contact/group row on Feed (`Detay.dc.html` + §K3).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedDayDetailBottomSheet(
+    row: FeedDailyRow,
+    nowMs: Long,
+    isEnglish: Boolean,
+    isMuted: Boolean,
+    onDismiss: () -> Unit,
+    onOpenContactHistory: (String) -> Unit,
+    onOpenRulePicker: () -> Unit,
+    onToggleMute: () -> Unit,
+    onDeleteSessions: (List<String>) -> Unit,
+    onCopyText: (String) -> Unit,
+    onOpenWhatsApp: (String?) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = KremaSurface,
+        shape = Shapes.SheetTop,
+    ) {
+        SessionDetailContent(
+            sessions = row.sessions,
+            displayTitleOverride = row.displayTitle,
+            nowMs = nowMs,
+            onOpenContactHistory = { targetId ->
+                onDismiss()
+                onOpenContactHistory(targetId)
+            },
+            onOpenRulePicker = onOpenRulePicker,
+            onDeleteSessions = { ids ->
+                onDeleteSessions(ids)
+                onDismiss()
+            },
+            onClose = onDismiss,
+            onCopyText = onCopyText,
+            onOpenWhatsApp = onOpenWhatsApp,
+            isMuted = isMuted,
+            onToggleMute = onToggleMute,
+            isEnglish = isEnglish,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+        )
+    }
+}
+
+/**
+ * NR Detay content (`Detay.dc.html` + §K3): avatar header + close, Sut-background timeline box
+ * of sessions, full-width "Tüm geçmişi aç" CTA, 3-column square action buttons (Copy / WhatsApp /
+ * Rule), grouped Mute + Delete list card, and subtle technical footer.
  */
 @Composable
 fun SessionDetailContent(
-    session: Session,
+    sessions: List<Session>,
     nowMs: Long,
     onOpenContactHistory: ((String) -> Unit)?,
     onOpenRulePicker: () -> Unit,
-    onDeleteSession: (String) -> Unit,
+    onDeleteSessions: (List<String>) -> Unit,
     onClose: (() -> Unit)? = null,
+    onCopyText: ((String) -> Unit)? = null,
+    onOpenWhatsApp: ((String?) -> Unit)? = null,
+    isMuted: Boolean = false,
+    onToggleMute: (() -> Unit)? = null,
+    displayTitleOverride: String? = null,
     isEnglish: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val primary = sessions.firstOrNull() ?: return
     var confirmDelete by remember { mutableStateOf(false) }
-    val senderName = session.senderDisplayName()
-    val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
+    var copiedFeedback by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copiedFeedback) {
+        if (copiedFeedback) {
+            delay(1_500L)
+            copiedFeedback = false
+        }
+    }
+
+    val title = displayTitleOverride ?: if (primary.isGroup) {
+        primary.chatName.ifBlank { primary.chatTitle.orEmpty() }.ifBlank { primary.senderDisplayName() }
+    } else {
+        primary.senderDisplayName()
+    }
+    val today = remember(nowMs) { dayKey(nowMs) }
+    val dayLabel = formatDayPill(dayKey(primary.startedAt), today, isEnglish = isEnglish)
+    val clockLabel = formatClockTime(primary.startedAt)
+    val headerMeta = stringResource(
+        Res.string.feed_detail_header_meta,
+        "$dayLabel $clockLabel",
+        sessions.size,
+    )
+    val targetChatId = if (primary.isGroup) primary.chatId else primary.senderId
+    val digits = if (primary.isGroup) null else whatsAppDigits(stripJidDomain(primary.senderId))
+    val copyPayload = digits?.let { "+$it" } ?: title
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(Dimens.Space20),
+            .padding(horizontal = Dimens.Space20, vertical = Dimens.Space12),
         verticalArrangement = Arrangement.spacedBy(Dimens.Space16),
     ) {
+        // Header row (`Detay.dc.html` lines 32-44)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
         ) {
-            Text(
-                text = stringResource(Res.string.feed_detail_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = TextPrimary,
-            )
+            Avatar(name = title, size = Dimens.AvatarChats, isGroup = primary.isGroup)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = EspressoText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = headerMeta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (onClose != null) {
-                IconButton(onClick = onClose) {
+                Box(
+                    modifier = Modifier
+                        .size(Dimens.MinTouchTarget)
+                        .clip(CircleShape)
+                        .background(SecondaryButtonBg)
+                        .clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(Res.string.action_close),
-                        tint = TextMuted,
+                        tint = SecondaryText,
+                        modifier = Modifier.size(Dimens.IconSearch),
                     )
                 }
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+        // Sut-background timeline box (`Detay.dc.html` lines 46-55)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = SutBackground,
+            shape = Shapes.TimelineBox,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            Avatar(name = senderName, size = 48.dp)
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space4)) {
-                Text(
-                    text = senderName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                )
-                session.senderSubtitle?.takeIf { it.isNotBlank() }?.let { sub ->
-                    Text(
-                        text = sub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+            Column(
+                modifier = Modifier.padding(Dimens.Space12),
+                verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
+            ) {
+                sessions.forEach { s ->
+                    TimelineSessionBubble(
+                        session = s,
+                        nowMs = nowMs,
+                        showSender = primary.isGroup,
+                        isEnglish = isEnglish,
                     )
                 }
-                if (session.isGroup) {
+            }
+        }
+
+        // Primary full-width button ("Tüm geçmişi aç")
+        if (onOpenContactHistory != null) {
+            ButtonFullWidthCta(
+                text = stringResource(Res.string.feed_detail_open_all_history),
+                onClick = { onOpenContactHistory(targetChatId) },
+            )
+        }
+
+        // 3 square action buttons: Copy / WhatsApp / Rule
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+        ) {
+            if (onCopyText != null) {
+                SquareActionButton(
+                    icon = if (copiedFeedback) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                    label = stringResource(
+                        if (copiedFeedback) Res.string.action_copied else Res.string.feed_detail_action_copy,
+                    ),
+                    onClick = {
+                        onCopyText(copyPayload)
+                        copiedFeedback = true
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (onOpenWhatsApp != null) {
+                SquareActionButton(
+                    icon = Icons.AutoMirrored.Rounded.Chat,
+                    label = stringResource(Res.string.feed_detail_action_whatsapp),
+                    onClick = { onOpenWhatsApp(digits) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            SquareActionButton(
+                icon = Icons.Rounded.Tune,
+                label = stringResource(Res.string.feed_detail_action_rule),
+                onClick = onOpenRulePicker,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        // Grouped action card: Mute + Delete (`Detay.dc.html` lines 71-81)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = KremaSurface,
+            shape = Shapes.SquareAction,
+            border = BorderStroke(Dimens.BorderWidth, CardOutline),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Column {
+                if (onToggleMute != null) {
+                    val muteLabel = when {
+                        isMuted -> stringResource(Res.string.feed_detail_unmute)
+                        primary.isGroup -> stringResource(Res.string.feed_detail_mute_group)
+                        else -> stringResource(Res.string.feed_detail_mute_person)
+                    }
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable(onClick = onToggleMute)
+                            .padding(horizontal = Dimens.Space16),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Groups,
+                            imageVector = if (isMuted) Icons.Rounded.NotificationsActive else Icons.Rounded.DoNotDisturbOn,
                             contentDescription = null,
-                            tint = AccentAmber,
-                            modifier = Modifier.size(Dimens.IconVip),
+                            tint = SectionHeaderColor,
+                            modifier = Modifier.size(Dimens.IconSearch),
                         )
                         Text(
-                            text = session.chatDisplayName(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AccentAmber,
+                            text = muteLabel,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = EspressoText,
                         )
                     }
+                    HorizontalDivider(
+                        color = DividerLine,
+                        thickness = Dimens.BorderWidth,
+                        modifier = Modifier.padding(start = 48.dp),
+                    )
+                }
+
+                val deleteText = if (sessions.size > 1) {
+                    stringResource(Res.string.feed_detail_delete_records)
+                } else {
+                    stringResource(Res.string.feed_detail_delete)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clickable { confirmDelete = true }
+                        .padding(horizontal = Dimens.Space16),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = null,
+                        tint = ErrorRed,
+                        modifier = Modifier.size(Dimens.IconSearch),
+                    )
+                    Text(
+                        text = deleteText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ErrorRed,
+                    )
                 }
             }
         }
 
-        WwCard {
-            DetailMetaRow(
-                label = stringResource(Res.string.feed_detail_state),
-                trailing = {
-                    SessionStateBadge(state = session.state, media = session.media)
-                },
-            )
-            HorizontalDivider(
-                color = StrokeSubtle,
-                modifier = Modifier.padding(vertical = Dimens.Space8),
-            )
-            DetailKeyValueRow(
-                label = stringResource(Res.string.feed_detail_started),
-                value = formatClockTimeWithSeconds(session.startedAt),
-            )
-            HorizontalDivider(
-                color = StrokeSubtle,
-                modifier = Modifier.padding(vertical = Dimens.Space8),
-            )
-            DetailKeyValueRow(
-                label = stringResource(Res.string.feed_detail_ended),
-                value = session.endedAt?.let { formatClockTimeWithSeconds(it) }
-                    ?: stringResource(Res.string.feed_detail_ongoing),
-            )
-            HorizontalDivider(
-                color = StrokeSubtle,
-                modifier = Modifier.padding(vertical = Dimens.Space8),
-            )
-            DetailKeyValueRow(
-                label = stringResource(Res.string.feed_detail_duration),
-                value = durationText,
-            )
-            HorizontalDivider(
-                color = StrokeSubtle,
-                modifier = Modifier.padding(vertical = Dimens.Space8),
-            )
-            DetailKeyValueRow(
-                label = stringResource(Res.string.feed_detail_signals),
-                value = session.signals.toString(),
-            )
-            HorizontalDivider(
-                color = StrokeSubtle,
-                modifier = Modifier.padding(vertical = Dimens.Space8),
-            )
-            DetailKeyValueRow(
-                label = stringResource(Res.string.feed_detail_reason),
-                value = sessionReasonLabel(session.reason),
-            )
+        // Technical metadata footer (`Detay.dc.html` line 83)
+        val reason = sessionReasonLabel(primary.reason)
+        val signalStr = stringResource(Res.string.feed_signals_count, primary.signals)
+        val timeWindow = buildString {
+            append(formatClockTimeWithSeconds(primary.startedAt))
+            append(" → ")
+            append(primary.endedAt?.let { formatClockTimeWithSeconds(it) } ?: stringResource(Res.string.feed_detail_ongoing))
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
-            if (onOpenContactHistory != null) {
-                WwPrimaryButton(
-                    text = stringResource(Res.string.feed_detail_contact_history),
-                    onClick = { onOpenContactHistory(session.senderId) },
-                    icon = Icons.Rounded.History,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            WwSecondaryButton(
-                text = stringResource(Res.string.feed_detail_contact_rule),
-                onClick = onOpenRulePicker,
-                icon = Icons.Rounded.Tune,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            WwDangerButton(
-                text = stringResource(Res.string.feed_detail_delete),
-                onClick = { confirmDelete = true },
-                icon = Icons.Rounded.Delete,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        Text(
+            text = "$timeWindow · $signalStr · $reason",
+            fontSize = 12.sp,
+            color = SubtleHintText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
         Spacer(modifier = Modifier.height(Dimens.Space4))
     }
@@ -732,44 +1015,186 @@ fun SessionDetailContent(
     if (confirmDelete) {
         ConfirmActionDialog(
             title = stringResource(Res.string.feed_detail_delete_title),
-            message = stringResource(Res.string.feed_detail_delete_message),
+            message = if (sessions.size > 1) {
+                stringResource(Res.string.feed_detail_delete_records_message, sessions.size)
+            } else {
+                stringResource(Res.string.feed_detail_delete_message)
+            },
             confirmText = stringResource(Res.string.action_delete),
-            confirmColor = AccentRed,
-            onConfirm = { onDeleteSession(session.id) },
+            confirmColor = ErrorRed,
+            onConfirm = { onDeleteSessions(sessions.map { it.id }) },
             onDismiss = { confirmDelete = false },
         )
     }
 }
 
 @Composable
-private fun DetailKeyValueRow(label: String, value: String) {
-    DetailMetaRow(
-        label = label,
-        trailing = {
+private fun TimelineSessionBubble(
+    session: Session,
+    nowMs: Long,
+    showSender: Boolean,
+    isEnglish: Boolean,
+) {
+    val isAbandoned = session.state == SessionState.ABANDONED
+    val durationText = formatDuration(session.liveDurationMs(nowMs), isEnglish = isEnglish)
+    val durationLabel = if (session.media == SessionMedia.AUDIO) {
+        stringResource(Res.string.feed_recorded_duration, durationText)
+    } else {
+        stringResource(Res.string.feed_typed_duration, durationText)
+    }
+    val reasonText = sessionReasonLabel(session.reason)
+    val signalsText = stringResource(Res.string.feed_signals_count, session.signals)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(Shapes.BubbleSingle)
+            .background(if (isAbandoned) TarcinContainer else BubbleWhite)
+            .drawBehind {
+                val outline = Shapes.BubbleSingle.createOutline(size, layoutDirection, this)
+                if (isAbandoned) {
+                    drawOutline(
+                        outline = outline,
+                        color = TarcinBorder,
+                        style = Stroke(
+                            width = 1.2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
+                        ),
+                    )
+                } else {
+                    drawOutline(
+                        outline = outline,
+                        color = CardOutline,
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                }
+            }
+            .padding(horizontal = Dimens.Space14, vertical = Dimens.Space10),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
+            ) {
+                SessionStateBadge(
+                    state = session.state,
+                    media = session.media,
+                    showLiveDots = false,
+                )
+                Text(
+                    text = durationLabel,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isAbandoned) TarcinBodyText else EspressoText,
+                    modifier = Modifier.weight(1f),
+                )
+                if (session.isOpen) {
+                    TypingDots(color = KahvePrimary)
+                } else {
+                    Text(
+                        text = formatClockTime(session.startedAt),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isAbandoned) TarcinDark else MutedText,
+                    )
+                }
+            }
+            val metaLine = buildString {
+                if (showSender) {
+                    append(session.senderDisplayName())
+                    append(" · ")
+                }
+                append(signalsText)
+                if (reasonText != "—") {
+                    append(" · ")
+                    append(reasonText)
+                }
+            }
             Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = TextPrimary,
+                text = metaLine,
+                fontSize = 12.sp,
+                color = if (isAbandoned) TarcinDark else MutedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        },
-    )
+        }
+    }
 }
 
 @Composable
-private fun DetailMetaRow(
-    label: String,
-    trailing: @Composable () -> Unit,
+private fun ButtonFullWidthCta(
+    text: String,
+    onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(Shapes.Button)
+            .clickable(onClick = onClick),
+        color = KahvePrimary,
+        shape = Shapes.Button,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
-        )
-        trailing()
+        Row(
+            modifier = Modifier.padding(horizontal = Dimens.Space20, vertical = Dimens.Space12),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8, Alignment.CenterHorizontally),
+        ) {
+            Text(
+                text = text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = io.whowrites.ui.theme.OnPrimaryCream,
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = io.whowrites.ui.theme.OnPrimaryCream,
+                modifier = Modifier.size(Dimens.IconInline),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SquareActionButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .heightIn(min = 72.dp)
+            .clip(Shapes.SquareAction)
+            .clickable(onClick = onClick),
+        color = SecondaryButtonBg,
+        shape = Shapes.SquareAction,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = Dimens.Space10),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space6, Alignment.CenterVertically),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = KahvePrimary,
+                modifier = Modifier.size(Dimens.IconNav),
+            )
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = EspressoText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }

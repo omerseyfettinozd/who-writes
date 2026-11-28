@@ -43,14 +43,15 @@ import io.whowrites.model.RuleMode
 import io.whowrites.model.SessionMedia
 import io.whowrites.model.SessionState
 import io.whowrites.shared.resources.Res
-import io.whowrites.shared.resources.mode_short_all
-import io.whowrites.shared.resources.mode_short_ghost
-import io.whowrites.shared.resources.mode_short_log
-import io.whowrites.shared.resources.mode_short_off
+import io.whowrites.shared.resources.feed_tag_group
 import io.whowrites.shared.resources.mode_all
 import io.whowrites.shared.resources.mode_ghost
 import io.whowrites.shared.resources.mode_log
 import io.whowrites.shared.resources.mode_off
+import io.whowrites.shared.resources.mode_short_all
+import io.whowrites.shared.resources.mode_short_ghost
+import io.whowrites.shared.resources.mode_short_log
+import io.whowrites.shared.resources.mode_short_off
 import io.whowrites.shared.resources.state_abandoned
 import io.whowrites.shared.resources.state_abandoned_audio
 import io.whowrites.shared.resources.state_blip
@@ -58,78 +59,72 @@ import io.whowrites.shared.resources.state_composing
 import io.whowrites.shared.resources.state_sent
 import io.whowrites.shared.resources.state_sent_audio
 import io.whowrites.shared.resources.state_unknown
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentGreen
-import io.whowrites.ui.theme.AccentPurple
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.AvatarPalette
-import io.whowrites.ui.theme.BgSurfaceAlt
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.KahvePrimary
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.WwColors
+import io.whowrites.ui.theme.avatarPaletteForName
 import io.whowrites.util.avatarGlyphFor
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Circular avatar. Letter is the first letter/digit of [name] (or the emoji itself), a
- * `PersonOutline` icon when none exists (DESIGN v2.1 §B). Groups use an amber `Groups` badge.
+ * Circular avatar using Sütlü Kahve pastel contact palettes (karamel, gül, adaçayı, erik),
+ * or Çay green for groups.
  */
 @Composable
 fun Avatar(
     name: String,
     modifier: Modifier = Modifier,
-    size: Dp = Dimens.AvatarSmall,
+    size: Dp = Dimens.AvatarRow,
     isGroup: Boolean = false,
 ) {
     val glyph = if (isGroup) null else avatarGlyphFor(name)
-    val tint = if (isGroup) AccentAmber else avatarColorFor(name)
-    val fontSize = if (size >= Dimens.AvatarLarge) 22.sp else if (size < 30.dp) 12.sp else 15.sp
+    val palette = avatarPaletteForName(name)
+    val bg = if (isGroup) WwColors.GroupBg else palette.background
+    val fg = if (isGroup) WwColors.GroupFg else palette.content
+    val fontSize = when {
+        size >= Dimens.AvatarLarge -> 22.sp
+        size >= Dimens.AvatarChats -> 18.sp
+        size >= Dimens.AvatarRow -> 17.sp
+        size < 30.dp -> 12.sp
+        else -> 16.sp
+    }
 
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (isGroup) AccentAmber.copy(alpha = 0.18f) else BgSurfaceAlt),
+            .background(bg),
         contentAlignment = Alignment.Center,
     ) {
         if (glyph != null) {
             Text(
                 text = glyph,
-                color = tint,
+                color = fg,
                 fontSize = fontSize,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
             )
         } else {
             Icon(
                 imageVector = if (isGroup) Icons.Rounded.Groups else Icons.Rounded.PersonOutline,
                 contentDescription = null,
-                tint = tint,
+                tint = fg,
                 modifier = Modifier.size(size * 0.52f),
             )
         }
     }
 }
 
-internal fun avatarColorFor(name: String): Color {
-    val key = name.trim().trimStart('~', ' ').lowercase()
-    val index = abs(key.hashCode()) % AvatarPalette.size
-    return AvatarPalette[index]
-}
-
 /**
- * Animated 3-dot live typing indicator (6dp dots, 0.3..1.0 opacity, 900ms cycle, 150ms stagger).
+ * Animated 3-dot live typing indicator in Kahve (#6F4326) per DESIGN v2.2 §K2.
  */
 @Composable
 fun TypingDots(
     modifier: Modifier = Modifier,
-    color: Color = AccentCyan,
+    color: Color = KahvePrimary,
     dotSize: Dp = Dimens.TypingDotSize,
 ) {
     val transition = rememberInfiniteTransition(label = "typingDots")
@@ -149,7 +144,6 @@ fun TypingDots(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(3) { index ->
-            // 150ms stagger out of 900ms cycle = 1/6 phase offset per dot
             val shifted = (phase - index * (150f / 900f) + 1f) % 1f
             val wave = (sin(shifted * 2.0 * PI).toFloat() + 1f) * 0.5f
             val dotAlpha = 0.3f + 0.7f * wave
@@ -164,55 +158,71 @@ fun TypingDots(
     }
 }
 
-private data class SessionStateVisual(
-    val color: Color,
+data class SessionStateVisual(
+    val fgColor: Color,
+    val bgColor: Color,
+    val borderColor: Color,
     val labelRes: StringResource,
     val icon: ImageVector,
     val isLive: Boolean = false,
 )
 
-private fun resolveSessionVisual(state: String, media: String): SessionStateVisual {
-    val isAudio = media == SessionMedia.AUDIO
+fun resolveSessionVisual(state: String, media: String): SessionStateVisual {
+    val hasAudio = media == SessionMedia.AUDIO || media == SessionMedia.MIXED
     return when (state) {
         SessionState.COMPOSING, SessionState.PAUSED -> SessionStateVisual(
-            color = AccentCyan,
+            fgColor = WwColors.TypingFg,
+            bgColor = WwColors.TypingBg,
+            borderColor = WwColors.TypingBorder,
             labelRes = Res.string.state_composing,
             icon = Icons.Rounded.Edit,
             isLive = true,
         )
-        SessionState.ABANDONED -> if (isAudio) {
+        SessionState.ABANDONED -> if (hasAudio) {
             SessionStateVisual(
-                color = AccentPurple,
+                fgColor = WwColors.AudioFg,
+                bgColor = WwColors.AudioBg,
+                borderColor = WwColors.AudioBorder,
                 labelRes = Res.string.state_abandoned_audio,
                 icon = Icons.Rounded.MicOff,
             )
         } else {
             SessionStateVisual(
-                color = AccentRed,
+                fgColor = WwColors.GhostFg,
+                bgColor = WwColors.GhostBg,
+                borderColor = WwColors.GhostBorder,
                 labelRes = Res.string.state_abandoned,
                 icon = Icons.AutoMirrored.Rounded.Backspace,
             )
         }
-        SessionState.SENT -> if (isAudio) {
+        SessionState.SENT -> if (hasAudio) {
             SessionStateVisual(
-                color = AccentGreen,
+                fgColor = WwColors.SentFg,
+                bgColor = WwColors.SentBg,
+                borderColor = WwColors.SentBorder,
                 labelRes = Res.string.state_sent_audio,
                 icon = Icons.Rounded.Mic,
             )
         } else {
             SessionStateVisual(
-                color = AccentGreen,
+                fgColor = WwColors.SentFg,
+                bgColor = WwColors.SentBg,
+                borderColor = WwColors.SentBorder,
                 labelRes = Res.string.state_sent,
                 icon = Icons.AutoMirrored.Rounded.Send,
             )
         }
         SessionState.BLIP -> SessionStateVisual(
-            color = TextMuted,
+            fgColor = WwColors.NeutralFg,
+            bgColor = WwColors.NeutralBg,
+            borderColor = WwColors.NeutralBorder,
             labelRes = Res.string.state_blip,
             icon = Icons.Rounded.TouchApp,
         )
         else -> SessionStateVisual(
-            color = TextMuted,
+            fgColor = WwColors.NeutralFg,
+            bgColor = WwColors.NeutralBg,
+            borderColor = WwColors.NeutralBorder,
             labelRes = Res.string.state_unknown,
             icon = Icons.AutoMirrored.Rounded.HelpOutline,
         )
@@ -220,7 +230,7 @@ private fun resolveSessionVisual(state: String, media: String): SessionStateVisu
 }
 
 /**
- * Semantic badge showing a session's state, icon, and localized label per DESIGN §1.2.
+ * Semantic badge showing a session's state, icon, and localized label per DESIGN v2.2 §K2.
  */
 @Composable
 fun SessionStateBadge(
@@ -232,36 +242,76 @@ fun SessionStateBadge(
     val visual = resolveSessionVisual(state, media)
     Surface(
         modifier = modifier,
-        color = visual.color.copy(alpha = 0.14f),
+        color = visual.bgColor,
         shape = Shapes.Pill,
-        border = BorderStroke(Dimens.BorderWidth, visual.color.copy(alpha = 0.45f)),
+        border = BorderStroke(Dimens.BorderWidth, visual.borderColor),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = Dimens.Space4),
+            modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.Space4),
         ) {
             Icon(
                 imageVector = visual.icon,
                 contentDescription = null,
-                tint = visual.color,
-                modifier = Modifier.size(Dimens.IconVip),
+                tint = visual.fgColor,
+                modifier = Modifier.size(13.dp),
             )
             Text(
                 text = stringResource(visual.labelRes),
-                color = visual.color,
+                color = visual.fgColor,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
             if (visual.isLive && showLiveDots) {
-                TypingDots(color = visual.color, dotSize = Dimens.Space4)
+                TypingDots(color = visual.fgColor, dotSize = Dimens.Space4)
             }
         }
     }
 }
 
 /**
- * Notification rule mode pill per DESIGN §3.2 (`all`, `ghost`, `log`, `off`).
+ * Tea-tinted compact group tag pill (`#3E6A58` on `#DDEBE3`).
+ */
+@Composable
+fun GroupTagPill(
+    text: String = stringResource(Res.string.feed_tag_group),
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        color = WwColors.GroupBg,
+        shape = Shapes.Badge,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Groups,
+                contentDescription = null,
+                tint = WwColors.GroupFg,
+                modifier = Modifier.size(12.dp),
+            )
+            Text(
+                text = text,
+                color = WwColors.GroupFg,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Notification rule mode pill per DESIGN v2.2 §K2 (`all`, `ghost`, `log`, `off`).
  */
 @Composable
 fun ModePill(
@@ -271,27 +321,27 @@ fun ModePill(
 ) {
     val (bg, border, fg, labelRes) = when (mode) {
         RuleMode.ALL -> ModePillVisual(
-            bg = AccentCyan.copy(alpha = 0.14f),
-            border = AccentCyan.copy(alpha = 0.45f),
-            fg = AccentCyan,
+            bg = WwColors.ModeAllBg,
+            border = WwColors.ModeAllBorder,
+            fg = WwColors.ModeAllFg,
             labelRes = Res.string.mode_all,
         )
         RuleMode.GHOST -> ModePillVisual(
-            bg = AccentRed.copy(alpha = 0.14f),
-            border = AccentRed.copy(alpha = 0.45f),
-            fg = AccentRed,
+            bg = WwColors.ModeGhostBg,
+            border = WwColors.ModeGhostBorder,
+            fg = WwColors.ModeGhostFg,
             labelRes = Res.string.mode_ghost,
         )
         RuleMode.LOG -> ModePillVisual(
-            bg = TextMuted.copy(alpha = 0.14f),
-            border = TextMuted.copy(alpha = 0.45f),
-            fg = TextMuted,
+            bg = WwColors.ModeLogBg,
+            border = WwColors.ModeLogBorder,
+            fg = WwColors.ModeLogFg,
             labelRes = Res.string.mode_log,
         )
         else -> ModePillVisual(
-            bg = StrokeSubtle,
-            border = StrokeSubtle,
-            fg = TextPrimary,
+            bg = WwColors.ModeOffBg,
+            border = WwColors.ModeOffBorder,
+            fg = WwColors.ModeOffFg,
             labelRes = Res.string.mode_off,
         )
     }
@@ -301,14 +351,16 @@ fun ModePill(
         color = bg,
         shape = Shapes.Pill,
         border = BorderStroke(Dimens.BorderWidth, border),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Text(
             text = stringResource(if (short) shortLabelRes(mode) else labelRes),
             color = fg,
             maxLines = 1,
             fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = Dimens.Space4),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = Dimens.Space8, vertical = 3.dp),
         )
     }
 }

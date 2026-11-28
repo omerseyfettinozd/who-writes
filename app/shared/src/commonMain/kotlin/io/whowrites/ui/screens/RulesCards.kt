@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -87,7 +88,6 @@ import io.whowrites.shared.resources.rules_timing_seconds_dec
 import io.whowrites.shared.resources.settings_rules_desc
 import io.whowrites.shared.resources.settings_rules_title
 import io.whowrites.ui.components.ConfirmActionDialog
-import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.ModePill
 import io.whowrites.ui.components.SegmentedSelector
 import io.whowrites.ui.components.SettingsCard
@@ -96,16 +96,18 @@ import io.whowrites.ui.components.SwitchRow
 import io.whowrites.ui.components.TimeChipButton
 import io.whowrites.ui.components.WwFilterChip
 import io.whowrites.ui.components.modeShortLabels
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentBlue
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgSurface
-import io.whowrites.ui.theme.BgSurfaceAlt
 import io.whowrites.ui.theme.Dimens
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.DividerLine
+import io.whowrites.ui.theme.ErrorRed
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.KurabiyeContainer
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryContainerBrown
+import io.whowrites.ui.theme.OnPrimaryCream
+import io.whowrites.ui.theme.TarcinText
 import io.whowrites.util.formatDecimalSeconds
 import io.whowrites.util.stripJidDomain
 import io.whowrites.viewmodel.RulesUiState
@@ -120,14 +122,14 @@ private fun SubSectionTitle(text: String, description: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space4)) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = TextPrimary,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+            color = EspressoText,
         )
         if (description != null) {
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
+                color = MutedText,
             )
         }
     }
@@ -136,14 +138,15 @@ private fun SubSectionTitle(text: String, description: String? = null) {
 @Composable
 private fun SectionDivider() {
     HorizontalDivider(
-        color = StrokeSubtle,
+        color = DividerLine,
+        thickness = Dimens.BorderWidth,
         modifier = Modifier.padding(vertical = Dimens.Space12),
     )
 }
 
 /**
- * "Bildirim kuralları" card (DESIGN v2.1 §G.1): default modes, contact-rules-in-groups switch,
- * quiet hours (single-row "00:00 → 08:00"), rate limit, voice-note switch and the collapsible
+ * "Bildirim kuralları" card: default modes, contact-rules-in-groups switch,
+ * quiet hours (single-row "00:00 → 08:00"), rate limit, voice-note switch and collapsible
  * advanced timings.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -199,7 +202,6 @@ fun NotificationRulesCard(
         description = stringResource(Res.string.settings_rules_desc),
         modifier = modifier,
     ) {
-        // Default modes
         SubSectionTitle(
             text = stringResource(Res.string.rules_defaults_title),
             description = stringResource(Res.string.rules_defaults_desc),
@@ -208,7 +210,7 @@ fun NotificationRulesCard(
         Text(
             text = stringResource(Res.string.rules_default_dm),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            color = MutedText,
         )
         Spacer(modifier = Modifier.height(Dimens.Space6))
         SegmentedSelector(
@@ -221,7 +223,7 @@ fun NotificationRulesCard(
         Text(
             text = stringResource(Res.string.rules_default_group),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            color = MutedText,
         )
         Spacer(modifier = Modifier.height(Dimens.Space6))
         SegmentedSelector(
@@ -239,7 +241,6 @@ fun NotificationRulesCard(
 
         SectionDivider()
 
-        // Quiet hours
         SubSectionTitle(
             text = stringResource(Res.string.rules_quiet_title),
             description = stringResource(Res.string.rules_quiet_desc),
@@ -253,8 +254,8 @@ fun NotificationRulesCard(
         Text(
             text = stringResource(Res.string.rules_quiet_range),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
-            modifier = Modifier.alpha(if (qh.enabled) 1f else 0.4f),
+            color = MutedText,
+            modifier = Modifier.alpha(if (qh.enabled) 1f else 0.45f),
         )
         Spacer(modifier = Modifier.height(Dimens.Space6))
         Row(
@@ -271,8 +272,8 @@ fun NotificationRulesCard(
             Text(
                 text = "→",
                 style = MaterialTheme.typography.titleMedium,
-                color = TextMuted,
-                modifier = Modifier.alpha(if (qh.enabled) 1f else 0.4f),
+                color = MutedText,
+                modifier = Modifier.alpha(if (qh.enabled) 1f else 0.45f),
             )
             TimeChipButton(
                 time = qh.end,
@@ -306,13 +307,12 @@ fun NotificationRulesCard(
         Spacer(modifier = Modifier.height(Dimens.Space8))
         Text(
             text = stringResource(Res.string.rules_quiet_vip_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = AccentAmber,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = TarcinText,
         )
 
         SectionDivider()
 
-        // Rate limit
         val shownLimit = rateDraft.roundToInt().coerceIn(1, 20)
         SubSectionTitle(
             text = stringResource(Res.string.rules_rate_title),
@@ -330,7 +330,6 @@ fun NotificationRulesCard(
 
         SectionDivider()
 
-        // Voice notes
         SwitchRow(
             title = stringResource(Res.string.rules_audio_switch),
             subtitle = stringResource(Res.string.rules_audio_desc),
@@ -340,7 +339,6 @@ fun NotificationRulesCard(
 
         SectionDivider()
 
-        // Advanced timings (collapsible)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -352,11 +350,14 @@ fun NotificationRulesCard(
                     description = stringResource(Res.string.rules_timing_desc),
                 )
             }
-            IconButton(onClick = { timingExpanded = !timingExpanded }) {
+            IconButton(
+                onClick = { timingExpanded = !timingExpanded },
+                modifier = Modifier.size(Dimens.MinTouchTarget),
+            ) {
                 Icon(
                     imageVector = if (timingExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = stringResource(Res.string.rules_advanced_toggle),
-                    tint = TextMuted,
+                    tint = MutedText,
                 )
             }
         }
@@ -422,7 +423,8 @@ fun NotificationRulesCard(
                     TextButton(onClick = onResetTimingDefaults) {
                         Text(
                             text = stringResource(Res.string.rules_timing_reset),
-                            color = AccentCyan,
+                            color = KahvePrimary,
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
@@ -452,7 +454,7 @@ fun NotificationRulesCard(
     }
 }
 
-/** "Özel kurallar" card (DESIGN v2.1 §G.2): per contact / group / member rules with delete. */
+/** "Özel kurallar" card: per contact / group / member rules with delete. */
 @Composable
 fun CustomRulesCard(
     uiState: RulesUiState,
@@ -470,14 +472,15 @@ fun CustomRulesCard(
             Text(
                 text = stringResource(Res.string.rules_list_empty),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
+                color = MutedText,
             )
         } else {
             Column {
                 uiState.rules.forEachIndexed { idx, rule ->
                     if (idx > 0) {
                         HorizontalDivider(
-                            color = StrokeSubtle,
+                            color = DividerLine,
+                            thickness = Dimens.BorderWidth,
                             modifier = Modifier.padding(vertical = Dimens.Space6),
                         )
                     }
@@ -498,7 +501,7 @@ fun CustomRulesCard(
                 title = stringResource(Res.string.rules_delete_confirm_title),
                 message = formatRuleTarget(target, uiState.titlesById),
                 confirmText = stringResource(Res.string.action_delete),
-                confirmColor = AccentRed,
+                confirmColor = ErrorRed,
                 onConfirm = { onDeleteRule(targetId) },
                 onDismiss = { pendingDeleteRule = null },
             )
@@ -516,6 +519,7 @@ private fun RuleListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = Dimens.MinTouchTarget)
             .padding(vertical = Dimens.Space4),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
@@ -527,8 +531,8 @@ private fun RuleListRow(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = EspressoText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -537,18 +541,21 @@ private fun RuleListRow(
                 Icon(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = stringResource(Res.string.contact_vip_cd),
-                    tint = AccentAmber,
+                    tint = TarcinText,
                     modifier = Modifier.size(Dimens.IconVip),
                 )
             }
         }
         ModePill(mode = rule.mode, short = true)
         if (rule.id != null) {
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(Dimens.MinTouchTarget),
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,
                     contentDescription = stringResource(Res.string.rules_delete_cd),
-                    tint = AccentRed,
+                    tint = ErrorRed,
                     modifier = Modifier.size(Dimens.IconInline),
                 )
             }
@@ -589,24 +596,27 @@ private fun TimePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = KremaSurface,
         title = {
             Text(
                 text = stringResource(Res.string.rules_quiet_pick_time),
-                color = TextPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                color = EspressoText,
             )
         },
         text = {
             TimePicker(
                 state = state,
                 colors = TimePickerDefaults.colors(
-                    clockDialColor = BgSurfaceAlt,
-                    selectorColor = AccentCyan,
-                    containerColor = BgSurface,
-                    timeSelectorSelectedContainerColor = AccentCyan.copy(alpha = 0.22f),
-                    timeSelectorUnselectedContainerColor = BgSurfaceAlt,
-                    timeSelectorSelectedContentColor = AccentCyan,
-                    timeSelectorUnselectedContentColor = TextPrimary,
+                    clockDialColor = LatteSurfaceVariant,
+                    clockDialSelectedContentColor = OnPrimaryCream,
+                    clockDialUnselectedContentColor = EspressoText,
+                    selectorColor = KahvePrimary,
+                    containerColor = KremaSurface,
+                    timeSelectorSelectedContainerColor = KurabiyeContainer,
+                    timeSelectorUnselectedContainerColor = LatteSurfaceVariant,
+                    timeSelectorSelectedContentColor = OnPrimaryContainerBrown,
+                    timeSelectorUnselectedContentColor = EspressoText,
                 ),
             )
         },
@@ -620,14 +630,14 @@ private fun TimePickerDialog(
             ) {
                 Text(
                     text = stringResource(Res.string.action_confirm),
-                    color = AccentBlue,
-                    fontWeight = FontWeight.Bold,
+                    color = KahvePrimary,
+                    fontWeight = FontWeight.ExtraBold,
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = stringResource(Res.string.action_cancel), color = TextMuted)
+                Text(text = stringResource(Res.string.action_cancel), color = MutedText)
             }
         },
     )

@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.whowrites.model.RuleMode
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_cancel
@@ -47,37 +49,42 @@ import io.whowrites.shared.resources.mode_desc_all
 import io.whowrites.shared.resources.mode_desc_ghost
 import io.whowrites.shared.resources.mode_desc_log
 import io.whowrites.shared.resources.mode_desc_off
+import io.whowrites.shared.resources.mode_ghost
 import io.whowrites.shared.resources.mode_group_setting_in_use
+import io.whowrites.shared.resources.mode_log
+import io.whowrites.shared.resources.mode_off
 import io.whowrites.shared.resources.mode_reset_default
 import io.whowrites.shared.resources.mode_short_all
 import io.whowrites.shared.resources.mode_short_ghost
 import io.whowrites.shared.resources.mode_short_log
 import io.whowrites.shared.resources.mode_short_off
-import io.whowrites.shared.resources.mode_ghost
-import io.whowrites.shared.resources.mode_log
-import io.whowrites.shared.resources.mode_off
 import io.whowrites.shared.resources.privacy_desc
 import io.whowrites.shared.resources.privacy_open_whatsapp
 import io.whowrites.shared.resources.privacy_step_1
 import io.whowrites.shared.resources.privacy_step_2
 import io.whowrites.shared.resources.privacy_step_3
 import io.whowrites.shared.resources.privacy_title
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentBlue
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgSurface
+import io.whowrites.ui.theme.CardOutline
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.ErrorBorder
+import io.whowrites.ui.theme.ErrorRed
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryCream
+import io.whowrites.ui.theme.SecondaryButtonBg
+import io.whowrites.ui.theme.SecondaryText
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.TarcinBorder
+import io.whowrites.ui.theme.TarcinContainer
+import io.whowrites.ui.theme.TarcinText
 import io.whowrites.viewmodel.ModeSource
 import io.whowrites.viewmodel.ResolvedRuleMode
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * Primary action button (9dp corner, AccentBlue fill, min 48dp height).
+ * Primary action button (full-round pill, Kahve #6F4326 fill, #FFF6EC label, min 44dp height).
  */
 @Composable
 fun WwPrimaryButton(
@@ -86,20 +93,22 @@ fun WwPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    containerColor: Color = AccentBlue,
+    containerColor: Color = KahvePrimary,
+    contentColor: Color = OnPrimaryCream,
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = Dimens.MinTouchTarget),
         shape = Shapes.Button,
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
-            contentColor = Color.White,
-            disabledContainerColor = containerColor.copy(alpha = 0.35f),
-            disabledContentColor = Color.White.copy(alpha = 0.6f),
+            contentColor = contentColor,
+            disabledContainerColor = containerColor.copy(alpha = 0.4f),
+            disabledContentColor = contentColor.copy(alpha = 0.7f),
         ),
-        contentPadding = PaddingValues(horizontal = Dimens.Space16, vertical = Dimens.Space10),
+        contentPadding = PaddingValues(horizontal = Dimens.Space20, vertical = Dimens.Space10),
     ) {
         if (icon != null) {
             Icon(
@@ -111,14 +120,16 @@ fun WwPrimaryButton(
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = contentColor,
+            maxLines = 1,
         )
     }
 }
 
 /**
- * Secondary outlined button (9dp corner, BgSurface fill, StrokeSubtle or custom border).
+ * Secondary button (full-round pill, #F1E6D6 fill, #2B1D14 label, min 44dp height).
  */
 @Composable
 fun WwSecondaryButton(
@@ -127,17 +138,19 @@ fun WwSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    borderColor: Color = StrokeSubtle,
-    contentColor: Color = TextPrimary,
+    containerColor: Color = SecondaryButtonBg,
+    borderColor: Color? = null,
+    contentColor: Color = EspressoText,
 ) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = Dimens.MinTouchTarget),
         shape = Shapes.Button,
-        border = BorderStroke(Dimens.BorderWidth, borderColor),
+        border = borderColor?.let { BorderStroke(Dimens.BorderWidth, it) },
+        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = BgSurface,
+            containerColor = containerColor,
             contentColor = contentColor,
         ),
         contentPadding = PaddingValues(horizontal = Dimens.Space16, vertical = Dimens.Space10),
@@ -152,14 +165,16 @@ fun WwSecondaryButton(
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
             color = contentColor,
+            maxLines = 1,
         )
     }
 }
 
 /**
- * Danger action button styled in AccentRed.
+ * Danger action button styled in ErrorRed (#A3261C) with #C7867E outline (`Ayarlar.dc.html`).
  */
 @Composable
 fun WwDangerButton(
@@ -171,15 +186,34 @@ fun WwDangerButton(
     icon: ImageVector? = null,
 ) {
     if (outlined) {
-        WwSecondaryButton(
-            text = text,
+        OutlinedButton(
             onClick = onClick,
-            modifier = modifier,
             enabled = enabled,
-            icon = icon,
-            borderColor = AccentRed.copy(alpha = 0.65f),
-            contentColor = AccentRed,
-        )
+            modifier = modifier.heightIn(min = 50.dp),
+            shape = Shapes.Button,
+            border = BorderStroke(Dimens.DangerBorderWidth, ErrorBorder),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = ErrorRed,
+            ),
+            contentPadding = PaddingValues(horizontal = Dimens.Space20, vertical = Dimens.Space12),
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(Dimens.IconInline),
+                )
+                Spacer(modifier = Modifier.width(Dimens.Space8))
+            }
+            Text(
+                text = text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ErrorRed,
+                maxLines = 1,
+            )
+        }
     } else {
         WwPrimaryButton(
             text = text,
@@ -187,13 +221,14 @@ fun WwDangerButton(
             modifier = modifier,
             enabled = enabled,
             icon = icon,
-            containerColor = AccentRed,
+            containerColor = ErrorRed,
+            contentColor = OnPrimaryCream,
         )
     }
 }
 
 /**
- * Error card with AccentRed border and Retry button per DESIGN §3.1.
+ * Error card with #C7867E border and Retry button.
  */
 @Composable
 fun CoreErrorCard(
@@ -203,7 +238,8 @@ fun CoreErrorCard(
 ) {
     WwCard(
         modifier = modifier.fillMaxWidth(),
-        borderColor = AccentRed,
+        borderColor = ErrorBorder,
+        containerColor = TarcinContainer,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -212,20 +248,20 @@ fun CoreErrorCard(
             Icon(
                 imageVector = Icons.Rounded.ErrorOutline,
                 contentDescription = null,
-                tint = AccentRed,
+                tint = ErrorRed,
                 modifier = Modifier.size(Dimens.IconNav),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(Res.string.error_core_connection),
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = EspressoText,
                 )
                 if (!message.isNullOrBlank()) {
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = SecondaryText,
                     )
                 }
             }
@@ -234,14 +270,15 @@ fun CoreErrorCard(
         WwSecondaryButton(
             text = stringResource(Res.string.action_retry),
             onClick = onRetry,
-            borderColor = AccentRed.copy(alpha = 0.6f),
-            contentColor = AccentRed,
+            containerColor = KremaSurface,
+            borderColor = ErrorBorder,
+            contentColor = ErrorRed,
         )
     }
 }
 
 /**
- * Privacy guide card (AccentAmber 0.5 border) shared by Settings §3.4 and Onboarding §3.5.
+ * Privacy guide card shared by Settings and Onboarding.
  */
 @Composable
 fun PrivacyGuideCard(
@@ -250,7 +287,7 @@ fun PrivacyGuideCard(
 ) {
     WwCard(
         modifier = modifier.fillMaxWidth(),
-        borderColor = AccentAmber.copy(alpha = 0.5f),
+        borderColor = TarcinBorder.copy(alpha = 0.55f),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -259,37 +296,37 @@ fun PrivacyGuideCard(
             Icon(
                 imageVector = Icons.Rounded.Security,
                 contentDescription = null,
-                tint = AccentAmber,
+                tint = TarcinText,
                 modifier = Modifier.size(Dimens.IconInline),
             )
             Text(
                 text = stringResource(Res.string.privacy_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                color = EspressoText,
             )
         }
         Spacer(modifier = Modifier.height(Dimens.Space6))
         Text(
             text = stringResource(Res.string.privacy_desc),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            color = MutedText,
         )
         Spacer(modifier = Modifier.height(Dimens.Space10))
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.Space6)) {
             Text(
                 text = stringResource(Res.string.privacy_step_1),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                color = EspressoText,
             )
             Text(
                 text = stringResource(Res.string.privacy_step_2),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                color = EspressoText,
             )
             Text(
                 text = stringResource(Res.string.privacy_step_3),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                color = EspressoText,
             )
         }
         if (onOpenWhatsApp != null) {
@@ -298,8 +335,9 @@ fun PrivacyGuideCard(
                 text = stringResource(Res.string.privacy_open_whatsapp),
                 onClick = onOpenWhatsApp,
                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                borderColor = AccentAmber.copy(alpha = 0.5f),
-                contentColor = AccentAmber,
+                containerColor = SecondaryButtonBg,
+                borderColor = CardOutline,
+                contentColor = KahvePrimary,
             )
         }
     }
@@ -349,7 +387,6 @@ fun modeSourceNote(source: ModeSource): String = when (source) {
 
 /**
  * Quick dialog to pick a notification rule mode for a contact or group participant.
- * Uses [ResolvedRuleMode] from `RuleEditor.resolve` so pre-selection matches every other picker.
  */
 @Composable
 fun QuickRuleDialog(
@@ -367,11 +404,12 @@ fun QuickRuleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BgSurface,
+        containerColor = KremaSurface,
         title = {
             Text(
                 text = "${stringResource(Res.string.contact_rule_card_title)} · $targetName",
-                color = TextPrimary,
+                style = MaterialTheme.typography.titleLarge,
+                color = EspressoText,
             )
         },
         text = {
@@ -380,7 +418,7 @@ fun QuickRuleDialog(
                     Text(
                         text = modeSourceNote(resolved.source),
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
+                        color = MutedText,
                     )
                 }
                 SegmentedSelector(
@@ -392,7 +430,7 @@ fun QuickRuleDialog(
                 Text(
                     text = ruleModeDescription(selected),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
+                    color = MutedText,
                 )
                 if (resolved.hasOwnRule && onResetToDefault != null) {
                     TextButton(
@@ -404,8 +442,8 @@ fun QuickRuleDialog(
                     ) {
                         Text(
                             text = stringResource(Res.string.mode_reset_default),
-                            color = AccentCyan,
-                            style = MaterialTheme.typography.bodySmall,
+                            color = KahvePrimary,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                         )
                     }
                 }
@@ -420,14 +458,14 @@ fun QuickRuleDialog(
             ) {
                 Text(
                     text = stringResource(Res.string.action_confirm),
-                    color = AccentBlue,
-                    fontWeight = FontWeight.Bold,
+                    color = KahvePrimary,
+                    fontWeight = FontWeight.ExtraBold,
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = stringResource(Res.string.action_cancel), color = TextMuted)
+                Text(text = stringResource(Res.string.action_cancel), color = MutedText)
             }
         },
     )

@@ -97,7 +97,7 @@ class CoreService : Service() {
     private fun buildServiceNotification(text: String) =
         NotificationCompat.Builder(this, AndroidNotifier.CHANNEL_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_typing)
-            .setColor(AndroidNotifier.ACCENT_CYAN)
+            .setColor(AndroidNotifier.ACCENT_COFFEE)
             .setContentTitle(getString(R.string.service_title))
             .setContentText(text)
             .setOngoing(true)

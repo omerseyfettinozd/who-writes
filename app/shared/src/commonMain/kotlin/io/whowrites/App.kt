@@ -5,25 +5,30 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -42,8 +47,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -51,7 +59,10 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -80,13 +91,13 @@ import io.whowrites.ui.screens.FeedScreen
 import io.whowrites.ui.screens.GroupPulseContent
 import io.whowrites.ui.screens.OnboardingScreen
 import io.whowrites.ui.screens.SettingsScreen
-import io.whowrites.ui.theme.AccentBlue
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.BgMain
-import io.whowrites.ui.theme.BgSurface
+import io.whowrites.ui.theme.CardOutline
 import io.whowrites.ui.theme.Dimens
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.KurabiyeContainer
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryContainerBrown
+import io.whowrites.ui.theme.SutBackground
 import io.whowrites.ui.theme.WhoWritesTheme
 import io.whowrites.util.decodeRouteParam
 import io.whowrites.util.encodeRouteParam
@@ -216,6 +227,7 @@ fun App(
 
     val feedSearchFocus = remember { FocusRequester() }
     val chatsSearchFocus = remember { FocusRequester() }
+    var chatsSearchOpenTick by remember { mutableIntStateOf(0) }
 
     val initialDeepLinkId = remember(initialRoute) { parseDeepLinkContactId(initialRoute) }
     val initialTopTab = remember(initialRoute) {
@@ -226,7 +238,6 @@ fun App(
     }
     val initialStartDestination = remember { initialTopTab }
 
-    // Process/activity-recreation resilient tab, detail selection, and Settings-entry counter.
     var savedTopRoute by rememberSaveable { mutableStateOf(initialTopTab) }
     var savedDetailChatId by rememberSaveable { mutableStateOf(initialDeepLinkId) }
     var settingsEnterToken by rememberSaveable { mutableIntStateOf(0) }
@@ -270,7 +281,6 @@ fun App(
         }
     }
 
-    // Automatically enter/leave onboarding based on connection status
     LaunchedEffect(appState.inOnboarding) {
         if (appState.inOnboarding) {
             if (currentRoute != Routes.ONBOARDING) {
@@ -288,7 +298,6 @@ fun App(
         }
     }
 
-    // Handle initial deep link (e.g. desktop CLI arg) once connected / out of onboarding
     LaunchedEffect(initialDeepLinkId, appState.inOnboarding) {
         if (initialDeepLinkId != null && !initialDeepLinkHandled && !appState.inOnboarding) {
             initialDeepLinkHandled = true
@@ -300,7 +309,6 @@ fun App(
         }
     }
 
-    // Handle incoming deep links (`whowrites://contact/<id>`)
     LaunchedEffect(pendingDeepLink, appState.inOnboarding) {
         if (pendingDeepLink.isNullOrBlank() || appState.inOnboarding) return@LaunchedEffect
         val contactId = parseDeepLinkContactId(pendingDeepLink)
@@ -338,7 +346,10 @@ fun App(
                         event.isCtrlPressed && event.key == Key.F -> {
                             when (currentRoute) {
                                 Routes.FEED -> runCatching { feedSearchFocus.requestFocus() }
-                                Routes.CHATS -> runCatching { chatsSearchFocus.requestFocus() }
+                                Routes.CHATS -> {
+                                    chatsSearchOpenTick++
+                                    runCatching { chatsSearchFocus.requestFocus() }
+                                }
                             }
                             true
                         }
@@ -363,7 +374,7 @@ fun App(
                         else -> false
                     }
                 },
-            color = BgMain,
+            color = SutBackground,
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isCompact = maxWidth < 600.dp
@@ -374,9 +385,8 @@ fun App(
                     Dimens.ScreenPaddingDesktop
                 }
                 val showNavigation = !appState.inOnboarding && currentRoute != Routes.ONBOARDING
+                val hideBottomBarInDetail = currentRoute == Routes.CONTACT_DETAIL
 
-                // Restore saved tab/detail state if the OS recreated the process or Activity
-                // and NavController returned to the start destination.
                 var restorationChecked by remember { mutableStateOf(false) }
                 LaunchedEffect(restorationChecked, appState.inOnboarding, currentRoute) {
                     if (restorationChecked || appState.inOnboarding || currentRoute == null) return@LaunchedEffect
@@ -406,8 +416,6 @@ fun App(
                     }
                 }
 
-                // Keep savedTopRoute / savedDetailChatId synchronized with backstack changes
-                // (e.g. system Back button).
                 LaunchedEffect(currentRoute, currentDetailRawId, isDualPane) {
                     if (!restorationChecked) return@LaunchedEffect
                     when (currentRoute) {
@@ -429,7 +437,6 @@ fun App(
                     }
                 }
 
-                // Opens a person/group detail: beside the list on wide screens, as a route otherwise.
                 val openChat: (String, ChatSummary?) -> Unit = { id, summary ->
                     chatsViewModel.selectChat(id)
                     loadChat(id, summary)
@@ -442,7 +449,6 @@ fun App(
                     }
                 }
 
-                // Person detail or Grup Nabzı, chosen by id.
                 val chatDetail: @Composable (String, Boolean) -> Unit = { chatId, showBack ->
                     if (isGroupId(chatId)) {
                         GroupPulseContent(
@@ -482,24 +488,22 @@ fun App(
                     }
                 }
 
-                // Single NavHost slot across compact and wide layouts so resizing/recreation
-                // never detaches NavHost state.
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (showNavigation && !isCompact) {
                         ExpandedNavigationRail(
                             currentRoute = currentRoute,
                             onSelectTab = ::navigateTopTab,
                         )
-                        VerticalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
+                        VerticalDivider(color = CardOutline, thickness = Dimens.BorderWidth)
                     }
 
                     Scaffold(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
-                        containerColor = BgMain,
+                        containerColor = SutBackground,
                         bottomBar = {
-                            if (showNavigation && isCompact) {
+                            if (showNavigation && isCompact && !hideBottomBarInDetail) {
                                 CompactBottomBar(
                                     currentRoute = currentRoute,
                                     onSelectTab = ::navigateTopTab,
@@ -548,6 +552,14 @@ fun App(
                                         onClearQuickRule = feedViewModel::clearQuickRuleForSession,
                                         onToggleQuickVip = feedViewModel::toggleVipForSession,
                                         onOpenContact = { contactId -> openChat(contactId, null) },
+                                        onCopyText = platform::copyToClipboard,
+                                        onOpenWhatsAppChat = { digits ->
+                                            if (!digits.isNullOrBlank()) {
+                                                platform.openUrl("https://wa.me/$digits")
+                                            } else {
+                                                platform.openWhatsApp()
+                                            }
+                                        },
                                         onPauseFor = appViewModel::pauseFor,
                                         onPauseUntilTomorrow = appViewModel::pauseUntilTomorrow,
                                         onResumeNotifications = appViewModel::resumeNotifications,
@@ -561,6 +573,7 @@ fun App(
                                         isDualPane = isDualPane,
                                         screenPadding = screenPadding,
                                         searchFocusRequester = chatsSearchFocus,
+                                        searchOpenTick = chatsSearchOpenTick,
                                         isEnglish = isEnglish,
                                         onSegmentChange = chatsViewModel::setSegment,
                                         onActiveOnlyChange = chatsViewModel::setActiveOnly,
@@ -657,40 +670,70 @@ fun App(
     }
 }
 
+/**
+ * Sütlü Kahve bottom navigation (`Main.dc.html` + DESIGN v2.2 §K1): 80dp height, Krema surface,
+ * 1dp top #EADCC8 outline, selected 56x32 Kurabiye (#E9D3B4) pill, #4A2C17 ExtraBold label.
+ */
 @Composable
 private fun CompactBottomBar(
     currentRoute: String?,
     onSelectTab: (String) -> Unit,
 ) {
     val activeTopRoute = if (currentRoute == Routes.CONTACT_DETAIL) Routes.CHATS else currentRoute
-    androidx.compose.foundation.layout.Column {
-        HorizontalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
-        NavigationBar(
-            containerColor = BgSurface,
-            tonalElevation = 0.dp,
-        ) {
-            TopTabs.forEach { tab ->
-                val selected = activeTopRoute == tab.route
-                val label = stringResource(tab.labelRes)
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onSelectTab(tab.route) },
-                    icon = {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = label,
-                            modifier = Modifier.size(Dimens.IconNav),
+    Surface(
+        color = KremaSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+            HorizontalDivider(color = CardOutline, thickness = Dimens.BorderWidth)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Dimens.BottomBarHeight)
+                    .padding(horizontal = Dimens.Space8, vertical = Dimens.Space8),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TopTabs.forEach { tab ->
+                    val selected = activeTopRoute == tab.route
+                    val label = stringResource(tab.labelRes)
+                    val contentColor = if (selected) OnPrimaryContainerBrown else MutedText
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSelectTab(tab.route) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Dimens.Space4, Alignment.CenterVertically),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(Dimens.NavIndicatorWidth)
+                                .height(Dimens.NavIndicatorHeight)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (selected) KurabiyeContainer else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = label,
+                                tint = contentColor,
+                                modifier = Modifier.size(Dimens.IconNav),
+                            )
+                        }
+                        Text(
+                            text = label,
+                            color = contentColor,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    },
-                    label = { Text(text = label) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = AccentCyan,
-                        selectedTextColor = AccentCyan,
-                        indicatorColor = AccentBlue.copy(alpha = 0.22f),
-                        unselectedIconColor = TextMuted,
-                        unselectedTextColor = TextMuted,
-                    ),
-                )
+                    }
+                }
             }
         }
     }
@@ -706,14 +749,14 @@ private fun ExpandedNavigationRail(
         modifier = Modifier
             .width(Dimens.NavRailWidth)
             .fillMaxHeight()
-            .background(BgSurface),
-        containerColor = BgSurface,
+            .background(KremaSurface),
+        containerColor = KremaSurface,
         header = {
             Spacer(modifier = Modifier.height(Dimens.Space12))
             Image(
                 painter = painterResource(Res.drawable.logo),
                 contentDescription = stringResource(Res.string.app_name),
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(38.dp),
             )
             Spacer(modifier = Modifier.height(Dimens.Space16))
         },
@@ -731,13 +774,18 @@ private fun ExpandedNavigationRail(
                         modifier = Modifier.size(Dimens.IconNav),
                     )
                 },
-                label = { Text(text = label) },
+                label = {
+                    Text(
+                        text = label,
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    )
+                },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = AccentCyan,
-                    selectedTextColor = AccentCyan,
-                    indicatorColor = AccentBlue.copy(alpha = 0.22f),
-                    unselectedIconColor = TextMuted,
-                    unselectedTextColor = TextMuted,
+                    selectedIconColor = OnPrimaryContainerBrown,
+                    selectedTextColor = OnPrimaryContainerBrown,
+                    indicatorColor = KurabiyeContainer,
+                    unselectedIconColor = MutedText,
+                    unselectedTextColor = MutedText,
                 ),
             )
         }

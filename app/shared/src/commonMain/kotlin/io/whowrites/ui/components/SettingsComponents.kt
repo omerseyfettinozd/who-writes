@@ -20,13 +20,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.BgMain
-import io.whowrites.ui.theme.BgSurfaceAlt
+import androidx.compose.ui.text.font.FontWeight
+import io.whowrites.ui.theme.CardOutline
+import io.whowrites.ui.theme.ChipBorder
 import io.whowrites.ui.theme.Dimens
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryCream
+import io.whowrites.ui.theme.SwitchOffBorder
+import io.whowrites.ui.theme.SwitchOffThumb
+import io.whowrites.ui.theme.SwitchOffTrack
 
 /**
  * Settings/rules section card with a title, optional subtitle, and stacked inner controls.
@@ -36,7 +40,7 @@ fun SettingsCard(
     title: String,
     modifier: Modifier = Modifier,
     description: String? = null,
-    borderColor: Color = StrokeSubtle,
+    borderColor: Color = CardOutline,
     headerTrailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -56,13 +60,13 @@ fun SettingsCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    color = EspressoText,
                 )
                 if (description != null) {
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = MutedText,
                     )
                 }
             }
@@ -76,7 +80,7 @@ fun SettingsCard(
 }
 
 /**
- * Full-width toggle row with at least 48dp touch height.
+ * Full-width toggle row styled per DESIGN v2.2 (`Uygulamalar.dc.html` switch palette).
  */
 @Composable
 fun SwitchRow(
@@ -104,14 +108,14 @@ fun SwitchRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) TextPrimary else TextMuted,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = if (enabled) EspressoText else MutedText,
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
+                    color = MutedText,
                 )
             }
         }
@@ -120,11 +124,12 @@ fun SwitchRow(
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = BgMain,
-                checkedTrackColor = AccentCyan,
-                uncheckedThumbColor = TextMuted,
-                uncheckedTrackColor = BgSurfaceAlt,
-                uncheckedBorderColor = StrokeSubtle,
+                checkedThumbColor = OnPrimaryCream,
+                checkedTrackColor = KahvePrimary,
+                checkedBorderColor = KahvePrimary,
+                uncheckedThumbColor = SwitchOffThumb,
+                uncheckedTrackColor = SwitchOffTrack,
+                uncheckedBorderColor = SwitchOffBorder,
             ),
         )
     }
@@ -158,21 +163,21 @@ fun SliderRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) TextPrimary else TextMuted,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (enabled) EspressoText else MutedText,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = valueLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = AccentCyan,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = KahvePrimary,
             )
         }
         if (subtitle != null) {
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
+                color = MutedText,
                 modifier = Modifier.padding(top = Dimens.Space4),
             )
         }
@@ -184,9 +189,9 @@ fun SliderRow(
             enabled = enabled,
             onValueChangeFinished = onValueChangeFinished,
             colors = SliderDefaults.colors(
-                thumbColor = AccentCyan,
-                activeTrackColor = AccentCyan,
-                inactiveTrackColor = StrokeSubtle,
+                thumbColor = KahvePrimary,
+                activeTrackColor = KahvePrimary,
+                inactiveTrackColor = ChipBorder,
             ),
         )
     }

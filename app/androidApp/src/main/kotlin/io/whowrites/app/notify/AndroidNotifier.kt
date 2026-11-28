@@ -29,8 +29,27 @@ class AndroidNotifier(private val context: Context) {
         const val CHANNEL_HEALTH = "health"
         const val CHANNEL_SERVICE = "service"
         private const val NOTIFICATION_ID = 1
-        const val ACCENT_CYAN = 0xFF2DD4BF.toInt()
+        const val ACCENT_COFFEE = 0xFF6F4326.toInt()
         private val TYPING_VIBRATION = longArrayOf(0, 60)
+
+        private val LEADING_EMOJI_PREFIXES = listOf(
+            "\u270D\uFE0F",
+            "\u270D",
+            "\uD83C\uDF99\uFE0F",
+            "\uD83C\uDF99",
+            "\uD83D\uDC40",
+        )
+
+        internal fun stripLeadingNotificationEmoji(title: String): String {
+            var current = title.trimStart()
+            for (prefix in LEADING_EMOJI_PREFIXES) {
+                if (current.startsWith(prefix)) {
+                    current = current.removePrefix(prefix).trimStart()
+                    break
+                }
+            }
+            return current
+        }
 
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -89,10 +108,17 @@ class AndroidNotifier(private val context: Context) {
             else -> CHANNEL_HEALTH
         }
         val targetId = if (isGroup(n.chatId)) n.chatId else n.senderId ?: n.chatId
+        val isAudio = n.media == "audio" || n.media == "mixed"
+        val smallIcon = when {
+            isAudio -> R.drawable.ic_stat_audio
+            n.kind == "ghost" -> R.drawable.ic_stat_ghost
+            else -> R.drawable.ic_stat_typing
+        }
+        val cleanTitle = stripLeadingNotificationEmoji(n.title)
         val builder = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.drawable.ic_stat_typing)
-            .setColor(ACCENT_CYAN)
-            .setContentTitle(n.title)
+            .setSmallIcon(smallIcon)
+            .setColor(ACCENT_COFFEE)
+            .setContentTitle(cleanTitle)
             .setContentText(n.body.ifBlank { null })
             .setCategory(
                 if (n.kind == "health") NotificationCompat.CATEGORY_STATUS else NotificationCompat.CATEGORY_MESSAGE,

@@ -1,7 +1,7 @@
 package io.whowrites.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,68 +10,73 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import io.whowrites.ui.theme.AccentBlue
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.BgSurfaceAlt
+import io.whowrites.ui.theme.CardOutline
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.MutedText
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StatValueTextStyle
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.WwColors
 
 /**
- * Compact stat tile (BgSurfaceAlt, 12dp corners) for 2x2 contact/overview metrics.
+ * Compact Krema stat tile (18dp corners, 1dp #EADCC8 outline, Fraunces 24sp number).
  */
 @Composable
 fun StatTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    valueColor: Color = TextPrimary,
+    valueColor: Color = EspressoText,
     subtitle: String? = null,
 ) {
-    Column(
-        modifier = modifier
-            .clip(Shapes.StatBox)
-            .background(BgSurfaceAlt)
-            .padding(Dimens.Space12),
-        verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
+    Surface(
+        modifier = modifier,
+        color = KremaSurface,
+        shape = Shapes.StatCard,
+        border = BorderStroke(Dimens.BorderWidth, CardOutline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Text(
-            text = value,
-            style = StatValueTextStyle.copy(color = valueColor),
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
-            maxLines = 1,
-        )
-        if (subtitle != null) {
+        Column(
+            modifier = Modifier.padding(horizontal = Dimens.Space14, vertical = Dimens.Space12),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
+                text = value,
+                style = MaterialTheme.typography.headlineSmall,
+                color = valueColor,
                 maxLines = 1,
             )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedText,
+                maxLines = 1,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MutedText,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
 /**
- * 24-hour bar chart rendered on Canvas per DESIGN §3.2.
- * Bars use [AccentCyan] and the peak bar uses [AccentBlue]; x-axis marks 0, 6, 12, 18.
+ * 24-hour bar chart rendered on Canvas per DESIGN v2.2 §K2.
+ * Bars use Kahve (#6F4326) with intensity alpha 0.20..1.0.
  */
 @Composable
 fun HourHistogram(
@@ -94,9 +99,8 @@ fun HourHistogram(
             val maxBarHeight = (baselineY - 4.dp.toPx()).coerceAtLeast(1f)
             val corner = CornerRadius(3.dp.toPx(), 3.dp.toPx())
 
-            // Subtle baseline
             drawLine(
-                color = StrokeSubtle,
+                color = CardOutline,
                 start = Offset(0f, baselineY),
                 end = Offset(size.width, baselineY),
                 strokeWidth = 1.dp.toPx(),
@@ -109,9 +113,9 @@ fun HourHistogram(
                         val barHeight = (heightFraction * maxBarHeight).coerceAtLeast(3.dp.toPx())
                         val left = index * (barWidth + gap)
                         val top = baselineY - barHeight
-                        val barColor = if (value == maxCount) AccentBlue else AccentCyan
+                        val barAlpha = 0.22f + 0.78f * heightFraction
                         drawRoundRect(
-                            color = barColor,
+                            color = WwColors.ChartBar.copy(alpha = barAlpha),
                             topLeft = Offset(left, top),
                             size = Size(barWidth, barHeight),
                             cornerRadius = corner,
@@ -129,7 +133,7 @@ fun HourHistogram(
                 Text(
                     text = tick,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
+                    color = MutedText,
                 )
             }
         }

@@ -1,11 +1,13 @@
 package io.whowrites.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,18 +20,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
@@ -63,12 +66,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.whowrites.model.ChatSummary
@@ -78,9 +78,7 @@ import io.whowrites.model.SessionState
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.action_back
 import io.whowrites.shared.resources.action_continue
-import io.whowrites.shared.resources.chat_counter_audio
-import io.whowrites.shared.resources.chat_counter_ghost
-import io.whowrites.shared.resources.chat_counter_sent
+import io.whowrites.shared.resources.chat_badge_ghost
 import io.whowrites.shared.resources.chat_last_group
 import io.whowrites.shared.resources.chat_last_state
 import io.whowrites.shared.resources.chat_last_state_duration
@@ -110,36 +108,45 @@ import io.whowrites.shared.resources.state_blip
 import io.whowrites.shared.resources.state_composing
 import io.whowrites.shared.resources.state_sent
 import io.whowrites.shared.resources.state_unknown
-import io.whowrites.ui.theme.AccentAmber
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentGreen
-import io.whowrites.ui.theme.AccentPurple
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgSurface
-import io.whowrites.ui.theme.BgSurfaceAlt
+import io.whowrites.ui.theme.CardOutline
+import io.whowrites.ui.theme.CayMedia
 import io.whowrites.ui.theme.Dimens
+import io.whowrites.ui.theme.DividerLine
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.HealthyGreen
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.KremaSurface
+import io.whowrites.ui.theme.KurabiyeContainer
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.OnPrimaryContainerBrown
+import io.whowrites.ui.theme.SecondaryText
+import io.whowrites.ui.theme.SectionHeaderColor
 import io.whowrites.ui.theme.Shapes
-import io.whowrites.ui.theme.StrokeSubtle
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.TarcinContainer
+import io.whowrites.ui.theme.TarcinDark
+import io.whowrites.ui.theme.TarcinText
+import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.formatChatTime
 import io.whowrites.util.formatDuration
 import io.whowrites.util.formatRemainingPause
 import io.whowrites.util.senderDisplayName
+import io.whowrites.util.uppercaseLocalized
 import io.whowrites.viewmodel.ResolvedRuleMode
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 private val ALL_MODES = listOf(RuleMode.ALL, RuleMode.GHOST, RuleMode.LOG, RuleMode.OFF)
 
-private fun stateColor(state: String?): Color = when (state) {
-    SessionState.ABANDONED -> AccentRed
-    SessionState.SENT -> AccentGreen
-    SessionState.COMPOSING, SessionState.PAUSED -> AccentCyan
-    else -> TextMuted
+private fun stateTextColor(state: String?): Color = when (state) {
+    SessionState.ABANDONED -> TarcinText
+    SessionState.SENT -> WwColors.SentFg
+    SessionState.COMPOSING, SessionState.PAUSED -> KahvePrimary
+    else -> MutedText
 }
 
 /**
- * Shared quick-rule menu body used by both Chats (`ChatCard`) and Feed (`SessionCard`).
+ * Shared quick-rule menu body used by both Chats (`ChatCard`) and Feed (`FeedDailyRowItem`).
  */
 @Composable
 fun ColumnScope.RuleQuickMenuItems(
@@ -154,7 +161,7 @@ fun ColumnScope.RuleQuickMenuItems(
         Text(
             text = modeSourceNote(resolved.source),
             style = MaterialTheme.typography.labelSmall,
-            color = TextMuted,
+            color = MutedText,
             modifier = Modifier.padding(horizontal = Dimens.Space12, vertical = Dimens.Space4),
         )
     }
@@ -164,15 +171,15 @@ fun ColumnScope.RuleQuickMenuItems(
             text = {
                 Text(
                     text = ruleModeLabel(m),
-                    color = if (current) AccentCyan else TextPrimary,
-                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (current) KahvePrimary else EspressoText,
+                    fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
                 )
             },
             leadingIcon = {
                 Icon(
                     imageVector = if (current) Icons.Rounded.Check else Icons.Rounded.Tune,
                     contentDescription = null,
-                    tint = if (current) AccentCyan else TextMuted,
+                    tint = if (current) KahvePrimary else MutedText,
                     modifier = Modifier.size(Dimens.IconInline),
                 )
             },
@@ -184,7 +191,7 @@ fun ColumnScope.RuleQuickMenuItems(
     }
     if (resolved.hasOwnRule) {
         DropdownMenuItem(
-            text = { Text(text = stringResource(Res.string.mode_reset_default), color = TextMuted) },
+            text = { Text(text = stringResource(Res.string.mode_reset_default), color = MutedText) },
             onClick = {
                 onDismiss()
                 onClearMode()
@@ -192,21 +199,21 @@ fun ColumnScope.RuleQuickMenuItems(
         )
     }
     if (!isGroupChat && onToggleVip != null) {
-        HorizontalDivider(color = StrokeSubtle)
+        HorizontalDivider(color = DividerLine)
         DropdownMenuItem(
             text = {
                 Text(
                     text = stringResource(
                         if (resolved.vip) Res.string.chat_menu_vip_off else Res.string.chat_menu_vip_on,
                     ),
-                    color = AccentAmber,
+                    color = TarcinText,
                 )
             },
             leadingIcon = {
                 Icon(
                     imageVector = if (resolved.vip) Icons.Rounded.StarBorder else Icons.Rounded.Star,
                     contentDescription = null,
-                    tint = AccentAmber,
+                    tint = TarcinText,
                     modifier = Modifier.size(Dimens.IconInline),
                 )
             },
@@ -219,9 +226,9 @@ fun ColumnScope.RuleQuickMenuItems(
 }
 
 /**
- * Notification-Recorder style conversation card (DESIGN v2.1 §C): avatar, title + time, last
- * activity line in the state colour, coloured non-zero counters and the rule mode pill.
- * Long-press / right-click opens a quick mode menu fed by [resolved].
+ * Sütlü Kahve conversation row (`Sohbetler.dc.html` + §K3): avatar 48dp, title + group/VIP tags,
+ * last activity line, and right-aligned badges ("2 yazıp sildi" Tarcin, audio count Cay, total
+ * session count Kurabiye pill, and optional ModePill). Long-press / right-click opens quick mode menu.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -274,30 +281,21 @@ fun ChatCard(
         stringResource(Res.string.chat_last_state, stateLabel)
     }
 
-    val ghostText = if (chat.ghost > 0) stringResource(Res.string.chat_counter_ghost, chat.ghost) else null
-    val sentText = if (chat.sent > 0) stringResource(Res.string.chat_counter_sent, chat.sent) else null
-    val audioText = if (chat.audio > 0) stringResource(Res.string.chat_counter_audio, chat.audio) else null
-    val counters = buildAnnotatedString {
-        var first = true
-        fun part(text: String?, color: Color) {
-            if (text == null) return
-            if (!first) withStyle(SpanStyle(color = TextMuted)) { append(" · ") }
-            withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(text) }
-            first = false
-        }
-        part(ghostText, AccentRed)
-        part(sentText, AccentGreen)
-        part(audioText, AccentPurple)
-    }
-    val hasCounters = counters.text.isNotEmpty()
     val mode = if (resolved.hasOwnRule) resolved.selectedMode else chat.mode?.takeIf { it.isNotBlank() }
     val isVip = if (resolved.hasOwnRule) resolved.vip else chat.vip
 
+    val rowBg = when {
+        selected -> LatteSurfaceVariant.copy(alpha = 0.7f)
+        isHovered -> LatteSurfaceVariant.copy(alpha = 0.45f)
+        else -> Color.Transparent
+    }
+
     Box(modifier = modifier.fillMaxWidth()) {
-        Surface(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Shapes.Card)
+                .heightIn(min = Dimens.MinListRowHeight)
+                .background(rowBg)
                 .hoverable(interactionSource)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -314,102 +312,130 @@ fun ChatCard(
                     indication = null,
                     onClick = onClick,
                     onLongClick = { menuExpanded = true },
-                ),
-            color = if (selected || isHovered) BgSurfaceAlt else BgSurface,
-            shape = Shapes.Card,
-            border = BorderStroke(
-                Dimens.BorderWidth,
-                if (selected) AccentCyan.copy(alpha = 0.65f) else StrokeSubtle,
-            ),
+                )
+                .padding(horizontal = Dimens.RowHorizontalPadding, vertical = Dimens.RowVerticalPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(Dimens.Space12),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.Space12),
-                verticalAlignment = Alignment.CenterVertically,
+            Avatar(name = chat.title, size = Dimens.AvatarChats, isGroup = chat.isGroup)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Avatar(name = chat.title, size = 44.dp, isGroup = chat.isGroup)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.Space4),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                    ) {
+                    Text(
+                        text = chat.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = EspressoText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (chat.isGroup) {
+                        GroupTagPill()
+                    }
+                    if (isVip) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = stringResource(Res.string.contact_vip_cd),
+                            tint = TarcinText,
+                            modifier = Modifier.size(Dimens.IconVip),
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (lastAt != null && lastAt > 0L) {
+                        Text(
+                            text = formatChatTime(lastAt, nowMs, isEnglish = isEnglish),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedText,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+                ) {
+                    Text(
+                        text = lastLine ?: chat.subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (lastLine != null) stateTextColor(chat.lastState) else MutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    if (chat.audio > 0) {
                         Row(
-                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = null,
+                                tint = CayMedia,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = chat.audio.toString(),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CayMedia,
+                            )
+                        }
+                    }
+
+                    if (chat.ghost > 0) {
+                        Surface(
+                            color = TarcinContainer,
+                            shape = Shapes.Badge,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
                         ) {
                             Text(
-                                text = chat.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
+                                text = stringResource(Res.string.chat_badge_ghost, chat.ghost),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TarcinDark,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
-                            if (isVip) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Star,
-                                    contentDescription = stringResource(Res.string.contact_vip_cd),
-                                    tint = AccentAmber,
-                                    modifier = Modifier.size(Dimens.IconVip),
+                        }
+                    }
+
+                    if (chat.total > 0) {
+                        Surface(
+                            color = KurabiyeContainer,
+                            shape = CircleShape,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(min = 24.dp)
+                                    .height(22.dp)
+                                    .padding(horizontal = 7.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = chat.total.toString(),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = OnPrimaryContainerBrown,
+                                    maxLines = 1,
                                 )
                             }
                         }
-                        if (lastAt != null && lastAt > 0L) {
-                            Text(
-                                text = formatChatTime(lastAt, nowMs, isEnglish = isEnglish),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                            )
-                        }
                     }
 
-                    if (lastLine != null) {
-                        Text(
-                            text = lastLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = stateColor(chat.lastState),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                        ) {
-                            Text(
-                                text = chat.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (mode != null) ModePill(mode = mode, short = true)
-                        }
-                    }
-
-                    if (lastLine != null && (hasCounters || mode != null)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8),
-                        ) {
-                            Text(
-                                text = counters,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (mode != null) ModePill(mode = mode, short = true)
-                        }
+                    if (mode != null) {
+                        ModePill(mode = mode, short = true)
                     }
                 }
             }
@@ -418,7 +444,7 @@ fun ChatCard(
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            containerColor = BgSurface,
+            containerColor = KremaSurface,
         ) {
             RuleQuickMenuItems(
                 resolved = resolved,
@@ -433,8 +459,8 @@ fun ChatCard(
 }
 
 /**
- * NR-style detail top bar (BgSurface, bottom border): back, avatar 40, title/subtitle and
- * optional copy-number and open-in-WhatsApp actions. Actions that have no target are hidden.
+ * Sütlü Kahve detail top bar (`SohbetDetay.dc.html`): 68dp Krema bar, bottom #EADCC8 border,
+ * back button (>=44dp), avatar 40dp, Fraunces 18sp title + subtitle, copy & WhatsApp actions.
  */
 @Composable
 fun ChatDetailTopBar(
@@ -451,14 +477,15 @@ fun ChatDetailTopBar(
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
-            kotlinx.coroutines.delay(1_500L)
+            delay(1_500L)
             copied = false
         }
     }
-    Column(modifier = modifier.fillMaxWidth().background(BgSurface)) {
+    Column(modifier = modifier.fillMaxWidth().background(KremaSurface)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = Dimens.DetailTopBarHeight)
                 .padding(
                     start = if (showBack) Dimens.Space8 else Dimens.Space16,
                     end = Dimens.Space8,
@@ -468,11 +495,14 @@ fun ChatDetailTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showBack) {
-                IconButton(onClick = onBack) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(Dimens.MinTouchTarget),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(Res.string.action_back),
-                        tint = TextPrimary,
+                        tint = EspressoText,
                     )
                 }
             }
@@ -481,8 +511,8 @@ fun ChatDetailTopBar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                    color = EspressoText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -495,14 +525,14 @@ fun ChatDetailTopBar(
                             Icon(
                                 imageVector = Icons.Rounded.PersonOff,
                                 contentDescription = stringResource(Res.string.detail_unsaved_cd),
-                                tint = AccentAmber,
+                                tint = TarcinText,
                                 modifier = Modifier.size(Dimens.IconVip),
                             )
                         }
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted,
+                            color = MutedText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -515,29 +545,33 @@ fun ChatDetailTopBar(
                         onCopyNumber()
                         copied = true
                     },
+                    modifier = Modifier.size(Dimens.MinTouchTarget),
                 ) {
                     Icon(
                         imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                         contentDescription = stringResource(
                             if (copied) Res.string.detail_copied else Res.string.detail_copy_number,
                         ),
-                        tint = if (copied) AccentGreen else AccentCyan,
+                        tint = if (copied) HealthyGreen else SecondaryText,
                     )
                 }
             }
             if (onOpenWhatsApp != null) {
-                IconButton(onClick = onOpenWhatsApp) {
+                IconButton(
+                    onClick = onOpenWhatsApp,
+                    modifier = Modifier.size(Dimens.MinTouchTarget),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Chat,
                         contentDescription = stringResource(
                             if (isGroup) Res.string.privacy_open_whatsapp else Res.string.detail_open_whatsapp,
                         ),
-                        tint = AccentGreen,
+                        tint = CayMedia,
                     )
                 }
             }
         }
-        HorizontalDivider(color = StrokeSubtle, thickness = Dimens.BorderWidth)
+        HorizontalDivider(color = CardOutline, thickness = Dimens.BorderWidth)
     }
 }
 
@@ -569,8 +603,8 @@ fun ModeCard(
             ) {
                 Text(
                     text = stringResource(Res.string.mode_reset_default),
-                    color = AccentCyan,
-                    style = MaterialTheme.typography.bodySmall,
+                    color = KahvePrimary,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 )
             }
         },
@@ -578,7 +612,7 @@ fun ModeCard(
         Text(
             text = defaultNote,
             style = MaterialTheme.typography.labelSmall,
-            color = TextMuted,
+            color = MutedText,
             modifier = Modifier.alpha(if (!hasRule) 1f else 0f),
         )
         Spacer(modifier = Modifier.height(Dimens.Space6))
@@ -592,7 +626,7 @@ fun ModeCard(
         Text(
             text = ruleModeDescription(selectedMode),
             style = MaterialTheme.typography.bodySmall,
-            color = TextMuted,
+            color = MutedText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -602,7 +636,7 @@ fun ModeCard(
     }
 }
 
-/** Placeholder-sized empty note for use inside lists (EmptyStateView fills the whole screen). */
+/** Placeholder-sized empty note for use inside lists. */
 @Composable
 fun CompactEmptyNote(
     icon: ImageVector,
@@ -619,19 +653,19 @@ fun CompactEmptyNote(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = AccentCyan,
+                tint = KahvePrimary,
                 modifier = Modifier.size(Dimens.IconEmpty),
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                color = EspressoText,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
+                color = MutedText,
                 textAlign = TextAlign.Center,
             )
         }
@@ -639,30 +673,31 @@ fun CompactEmptyNote(
 }
 
 /**
- * Group "now typing" strip (DESIGN v2.1 §E): person chips with typing dots inside a pulsing
- * AccentCyan border.
+ * Group "now typing" strip: person chips with Kahve typing dots inside a pulsing Kahve border.
  */
 @Composable
 fun LiveTypingStrip(
     sessions: List<Session>,
+    isEnglish: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val borderAlpha = rememberLiveBorderAlpha()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = BgSurface,
+        color = KremaSurface,
         shape = Shapes.Card,
-        border = BorderStroke(Dimens.BorderWidth, AccentCyan.copy(alpha = borderAlpha)),
+        border = BorderStroke(Dimens.BorderWidth, KahvePrimary.copy(alpha = borderAlpha)),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(Dimens.Space12),
+            modifier = Modifier.padding(Dimens.Space14),
             verticalArrangement = Arrangement.spacedBy(Dimens.Space8),
         ) {
             Text(
-                text = stringResource(Res.string.group_typing_now).uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = AccentCyan,
-                letterSpacing = 0.8.sp,
+                text = stringResource(Res.string.group_typing_now).uppercaseLocalized(isEnglish),
+                style = MaterialTheme.typography.labelMedium,
+                color = KahvePrimary,
             )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -672,22 +707,27 @@ fun LiveTypingStrip(
                     val name = s.senderDisplayName()
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(BgSurfaceAlt)
-                            .padding(start = Dimens.Space4, end = Dimens.Space10, top = Dimens.Space4, bottom = Dimens.Space4),
+                            .clip(CircleShape)
+                            .background(LatteSurfaceVariant)
+                            .padding(
+                                start = Dimens.Space4,
+                                end = Dimens.Space10,
+                                top = Dimens.Space4,
+                                bottom = Dimens.Space4,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Dimens.Space6),
                     ) {
                         Avatar(name = name, size = 24.dp)
                         Text(
                             text = name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = EspressoText,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 140.dp),
                         )
-                        TypingDots(color = AccentCyan, dotSize = Dimens.Space4)
+                        TypingDots(color = KahvePrimary, dotSize = Dimens.Space4)
                     }
                 }
             }
@@ -696,8 +736,8 @@ fun LiveTypingStrip(
 }
 
 /**
- * 7 (Mon..Sun) x 24 (hour) heatmap. Cells are up to 10dp squares with 2dp gaps and scale down
- * to fit narrow screens; intensity is AccentCyan alpha 0.12..1.0.
+ * 7 (Mon..Sun) x 24 (hour) heatmap per DESIGN v2.2 §K2.
+ * Empty cells use #EFE4D4; active cells use #6F4326 alpha 0.15..1.0.
  */
 @Composable
 fun ActivityHeatmap(
@@ -735,7 +775,7 @@ fun ActivityHeatmap(
                                 text = label,
                                 fontSize = 10.sp,
                                 lineHeight = 12.sp,
-                                color = TextMuted,
+                                color = MutedText,
                                 maxLines = 1,
                                 softWrap = false,
                             )
@@ -753,9 +793,9 @@ fun ActivityHeatmap(
                         for (h in 0 until 24) {
                             val v = cells[d][h]
                             val color = if (v <= 0 || maxValue <= 0) {
-                                BgSurfaceAlt
+                                LatteSurfaceVariant
                             } else {
-                                AccentCyan.copy(alpha = 0.12f + 0.88f * (v.toFloat() / maxValue.toFloat()))
+                                WwColors.ChartBar.copy(alpha = 0.15f + 0.85f * (v.toFloat() / maxValue.toFloat()))
                             }
                             drawRoundRect(
                                 color = color,
@@ -774,7 +814,7 @@ fun ActivityHeatmap(
                         Text(
                             text = hour.toString(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
+                            color = MutedText,
                             modifier = Modifier.padding(start = (cell + gap) * hour),
                         )
                     }
@@ -824,7 +864,7 @@ fun PauseSheetContent(
         Text(
             text = stringResource(Res.string.feed_pause_sheet_title),
             style = MaterialTheme.typography.headlineSmall,
-            color = TextPrimary,
+            color = EspressoText,
         )
         if (isPaused) {
             Text(
@@ -832,14 +872,14 @@ fun PauseSheetContent(
                     Res.string.rules_pause_active,
                     formatRemainingPause(remainingPauseMs, isEnglish = isEnglish),
                 ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = AccentAmber,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = KahvePrimary,
             )
         } else {
             Text(
                 text = stringResource(Res.string.feed_pause_sheet_desc),
                 style = MaterialTheme.typography.bodySmall,
-                color = TextMuted,
+                color = MutedText,
             )
         }
         WwSecondaryButton(
@@ -867,7 +907,7 @@ fun PauseSheetContent(
                 text = stringResource(Res.string.action_continue),
                 onClick = onResume,
                 icon = Icons.Rounded.PlayArrow,
-                containerColor = AccentGreen,
+                containerColor = HealthyGreen,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

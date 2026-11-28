@@ -1,7 +1,6 @@
 package io.whowrites.app
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -21,12 +20,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bg = 0xFF0B0F17.toInt() // BgMain
+        val sutBackground = 0xFFF7F1E8.toInt() // SutBackground
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(bg),
-            navigationBarStyle = SystemBarStyle.dark(bg),
+            statusBarStyle = SystemBarStyle.light(sutBackground, sutBackground),
+            navigationBarStyle = SystemBarStyle.light(sutBackground, sutBackground),
         )
-        window.decorView.setBackgroundColor(Color.parseColor("#0B0F17"))
+        window.decorView.setBackgroundColor(sutBackground)
 
         CoreHost.ensureStarted(this)
         CoreService.start(this)

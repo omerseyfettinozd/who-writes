@@ -11,6 +11,7 @@ interface PlatformHooks {
 
     fun copyToClipboard(text: String)
     fun shareText(fileName: String, mime: String, content: String)
+    fun hasNotificationPermission(): Boolean? = null
     fun requestNotificationPermission()
     fun isIgnoringBatteryOptimizations(): Boolean?
     fun requestIgnoreBatteryOptimizations()

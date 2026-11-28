@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.whowrites.shared.resources.Res
 import io.whowrites.shared.resources.contact_hour_distribution
 import io.whowrites.shared.resources.contact_rule_card_title
@@ -40,6 +45,7 @@ import io.whowrites.shared.resources.contact_stat_sent
 import io.whowrites.shared.resources.detail_history_title
 import io.whowrites.shared.resources.detail_no_activity_subtitle
 import io.whowrites.shared.resources.detail_no_activity_title
+import io.whowrites.shared.resources.detail_sessions_count
 import io.whowrites.shared.resources.detail_vip_title
 import io.whowrites.shared.resources.mode_default_in_use
 import io.whowrites.ui.components.ChatDetailTopBar
@@ -47,35 +53,39 @@ import io.whowrites.ui.components.CompactEmptyNote
 import io.whowrites.ui.components.CoreErrorCard
 import io.whowrites.ui.components.HourHistogram
 import io.whowrites.ui.components.ModeCard
+import io.whowrites.ui.components.PrivacyBottomPill
 import io.whowrites.ui.components.QuickRuleDialog
 import io.whowrites.ui.components.SectionHeader
+import io.whowrites.ui.components.SessionBubbleCard
 import io.whowrites.ui.components.SessionDetailBottomSheet
-import io.whowrites.ui.components.SessionHistoryCard
 import io.whowrites.ui.components.SettingsCard
 import io.whowrites.ui.components.StatTile
 import io.whowrites.ui.components.SwitchRow
-import io.whowrites.ui.theme.AccentCyan
-import io.whowrites.ui.theme.AccentGreen
-import io.whowrites.ui.theme.AccentRed
-import io.whowrites.ui.theme.BgMain
 import io.whowrites.ui.theme.Dimens
-import io.whowrites.ui.theme.TextMuted
-import io.whowrites.ui.theme.TextPrimary
+import io.whowrites.ui.theme.EspressoText
+import io.whowrites.ui.theme.KahvePrimary
+import io.whowrites.ui.theme.LatteSurfaceVariant
+import io.whowrites.ui.theme.MutedText
+import io.whowrites.ui.theme.SutBackground
+import io.whowrites.ui.theme.TarcinText
+import io.whowrites.ui.theme.WwColors
 import io.whowrites.util.dayKey
-import io.whowrites.util.formatDayHeader
+import io.whowrites.util.formatDayPill
 import io.whowrites.util.formatDuration
 import io.whowrites.util.stripJidDomain
 import io.whowrites.util.whatsAppDigits
 import io.whowrites.viewmodel.ContactDetailUiState
 import io.whowrites.viewmodel.RuleStoreState
+import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.stringResource
 
 /** Minimum number of sessions before the hour histogram is meaningful (DESIGN v2.1 §D). */
 private const val HISTOGRAM_MIN_SESSIONS = 3
 
 /**
- * Person detail, DESIGN v2.1 §D: NR-style top bar, mode card first, stats only when there is
- * data, hour histogram for >= 3 sessions, then the paged history.
+ * Person detail (`SohbetDetay.dc.html` + DESIGN v2.2 §K3): Krema top bar, mode card + VIP,
+ * 2x2 Krema stat cards, Kahve hour histogram, chat-bubble sessions (dashed Tarcin for abandoned),
+ * and bottom privacy lock pill.
  */
 @Composable
 fun ContactDetailContent(
@@ -124,14 +134,24 @@ fun ContactDetailContent(
     val hasOwnRule = resolvedRule?.hasOwnRule ?: (uiState.rule != null)
     val vip = resolvedRule?.vip ?: uiState.vip
 
+    val totalCount = uiState.stats?.total ?: chat?.total ?: uiState.sessions.size
+    val baseSubtitle = chat?.subtitle.orEmpty()
+    val headerSubtitle = when {
+        baseSubtitle.isNotBlank() && totalCount > 0 ->
+            "$baseSubtitle · ${stringResource(Res.string.detail_sessions_count, totalCount)}"
+        baseSubtitle.isNotBlank() -> baseSubtitle
+        totalCount > 0 -> stringResource(Res.string.detail_sessions_count, totalCount)
+        else -> ""
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(BgMain),
+            .background(SutBackground),
     ) {
         ChatDetailTopBar(
             title = title,
-            subtitle = chat?.subtitle.orEmpty(),
+            subtitle = headerSubtitle,
             isGroup = false,
             showUnsavedIcon = chat != null && !chat.isSaved && !chat.phone.isNullOrBlank(),
             showBack = showBackButton,
@@ -142,10 +162,17 @@ fun ContactDetailContent(
 
         if (uiState.isLoading && uiState.stats == null) {
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = AccentCyan)
+                CircularProgressIndicator(color = KahvePrimary)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = screenPadding, vertical = Dimens.Space12),
+            ) {
+                PrivacyBottomPill()
             }
             return
         }
@@ -153,10 +180,11 @@ fun ContactDetailContent(
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .padding(horizontal = screenPadding),
-            verticalArrangement = Arrangement.spacedBy(Dimens.Space12),
-            contentPadding = PaddingValues(top = Dimens.Space16, bottom = Dimens.Space24),
+            verticalArrangement = Arrangement.spacedBy(Dimens.Space10),
+            contentPadding = PaddingValues(top = Dimens.Space16, bottom = Dimens.Space16),
         ) {
             if (uiState.error != null) {
                 item(key = "error") {
@@ -164,7 +192,6 @@ fun ContactDetailContent(
                 }
             }
 
-            // Mode card first: the most important action on this screen.
             item(key = "mode_card") {
                 ModeCard(
                     title = stringResource(Res.string.contact_rule_card_title),
@@ -206,13 +233,13 @@ fun ContactDetailContent(
                             StatTile(
                                 label = stringResource(Res.string.contact_stat_ghost),
                                 value = stats.ghost.toString(),
-                                valueColor = AccentRed,
+                                valueColor = TarcinText,
                                 modifier = Modifier.weight(1f),
                             )
                             StatTile(
                                 label = stringResource(Res.string.contact_stat_sent),
                                 value = stats.sent.toString(),
-                                valueColor = AccentGreen,
+                                valueColor = WwColors.SentFg,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -223,13 +250,13 @@ fun ContactDetailContent(
                             StatTile(
                                 label = stringResource(Res.string.contact_stat_avg),
                                 value = formatDuration(stats.avgTypedMs, isEnglish = isEnglish),
-                                valueColor = AccentCyan,
+                                valueColor = KahvePrimary,
                                 modifier = Modifier.weight(1f),
                             )
                             StatTile(
                                 label = stringResource(Res.string.contact_stat_longest),
                                 value = formatDuration(stats.longestTypedMs, isEnglish = isEnglish),
-                                valueColor = TextPrimary,
+                                valueColor = EspressoText,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -246,7 +273,10 @@ fun ContactDetailContent(
             }
 
             item(key = "history_header") {
-                SectionHeader(title = stringResource(Res.string.detail_history_title))
+                SectionHeader(
+                    title = stringResource(Res.string.detail_history_title),
+                    isEnglish = isEnglish,
+                )
             }
 
             if (uiState.sessions.isEmpty()) {
@@ -254,21 +284,27 @@ fun ContactDetailContent(
                     Text(
                         text = stringResource(Res.string.contact_sessions_empty),
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextMuted,
+                        color = MutedText,
+                        modifier = Modifier.padding(horizontal = Dimens.Space8),
                     )
                 }
             } else {
                 grouped.forEach { (date, daySessions) ->
                     item(key = "day_$date") {
-                        SectionHeader(
-                            title = formatDayHeader(date = date, today = todayDate, isEnglish = isEnglish),
+                        DayPillSeparator(
+                            date = date,
+                            today = todayDate,
+                            isEnglish = isEnglish,
                         )
                     }
-                    items(daySessions, key = { it.id }) { session ->
-                        SessionHistoryCard(
+                    itemsIndexed(daySessions, key = { _, s -> s.id }) { idx, session ->
+                        val nextSameSender = idx + 1 < daySessions.size &&
+                            daySessions[idx + 1].senderId == session.senderId
+                        SessionBubbleCard(
                             session = session,
                             nowMs = uiState.nowMs,
                             showSender = false,
+                            stackedWithNext = nextSameSender,
                             isEnglish = isEnglish,
                             onClick = { selectedSessionId = session.id },
                             onDelete = { onDeleteSession(session.id) },
@@ -286,10 +322,19 @@ fun ContactDetailContent(
                             .padding(Dimens.Space16),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = AccentCyan)
+                        CircularProgressIndicator(color = KahvePrimary)
                     }
                 }
             }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SutBackground)
+                .padding(horizontal = screenPadding, vertical = Dimens.Space12),
+        ) {
+            PrivacyBottomPill()
         }
     }
 
@@ -303,6 +348,8 @@ fun ContactDetailContent(
             onOpenContactHistory = null,
             onOpenRulePicker = { showQuickRule = true },
             onDeleteSession = onDeleteSession,
+            onCopyText = digits?.let { d -> { onCopyNumber("+$d") } },
+            onOpenWhatsApp = digits?.let { d -> { _ -> onOpenWhatsAppChat(d) } },
         )
     }
 
@@ -319,5 +366,37 @@ fun ContactDetailContent(
             onResetToDefault = onClearRule,
             onDismiss = { showQuickRule = false },
         )
+    }
+}
+
+/**
+ * Centered Latte day separator pill (`SohbetDetay.dc.html` line 42: "Bugün", "Dün", "25 Kas").
+ */
+@Composable
+internal fun DayPillSeparator(
+    date: LocalDate,
+    today: LocalDate,
+    isEnglish: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = Dimens.Space4),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = LatteSurfaceVariant,
+            shape = RoundedCornerShape(10.dp),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            Text(
+                text = formatDayPill(date = date, today = today, isEnglish = isEnglish),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MutedText,
+                modifier = Modifier.padding(horizontal = Dimens.Space12, vertical = Dimens.Space4),
+            )
+        }
     }
 }
