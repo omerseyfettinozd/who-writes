@@ -379,6 +379,7 @@ func (s *Service) waHandlers() wa.Handlers {
 		OnPairCode:        s.handleWAPairCode,
 		OnPairSuccess:     s.handleWAPairSuccess,
 		OnContactsChanged: s.handleWAContactsChanged,
+		OnPushName:        s.handleWAPushName,
 	}
 }
 
@@ -452,6 +453,30 @@ func (s *Service) handleWAContactsChanged() {
 		Method: api.EventContactsChanged,
 		Params: struct{}{},
 	})
+}
+
+// handleWAPushName persists a WhatsApp push name (already filtered and
+// de-duplicated by the wa client) and refreshes the display-name cache.
+func (s *Service) handleWAPushName(jid, pushName string) {
+	if s.isClosed() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.activeContext(), 5*time.Second)
+	defer cancel()
+	changed, err := s.store.SetPushName(ctx, jid, pushName)
+	if err != nil {
+		s.log.Warn("failed to persist push name", "error", err)
+		return
+	}
+	if !changed {
+		return
+	}
+	if c, err := s.store.GetContact(ctx, jid); err == nil {
+		s.namesMu.Lock()
+		s.names[jid] = contactDisplayName(c)
+		s.namesMu.Unlock()
+	}
+	s.publish(api.Event{Method: api.EventContactsChanged, Params: struct{}{}})
 }
 
 // ---------- Engine event pump ----------
@@ -798,20 +823,12 @@ func (s *Service) lookupName(ctx context.Context, id string) string {
 			return resolved
 		}
 	}
-	return id
+	return model.Describe(id, model.IsGroupID(id), "", "", 0).Title
 }
 
+// contactDisplayName is the notification/name-cache title (model.Describe).
 func contactDisplayName(c model.Contact) string {
-	switch {
-	case c.Name != "":
-		return c.Name
-	case c.PushName != "":
-		return c.PushName
-	case c.Phone != "":
-		return c.Phone
-	default:
-		return c.ID
-	}
+	return model.Describe(c.ID, c.IsGroup, c.Name, c.PushName, c.MemberCount).Title
 }
 
 // healthReason returns the failure reason only for disconnects that will not

@@ -40,18 +40,35 @@ func (s *Store) UpsertContacts(ctx context.Context, contacts []model.Contact) er
 		if updatedAt == 0 {
 			updatedAt = nowMs
 		}
+		c.PushName = model.CleanPushName(c.PushName)
+		if c.PushName == "" && !c.IsGroup {
+			// Keep a push name learned from messages/events when the sync
+			// source (address book) does not carry one.
+			var prev sql.NullString
+			err := tx.QueryRowContext(ctx, `SELECT push_name FROM contacts WHERE jid = ?`, c.ID).Scan(&prev)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				_ = tx.Rollback()
+				return fmt.Errorf("store: read push name %s: %w", c.ID, err)
+			}
+			c.PushName = model.CleanPushName(prev.String)
+		}
 		searchName := buildSearchName(c.ID, c.Name, c.PushName)
+		memberCount := c.MemberCount
+		if !c.IsGroup || memberCount < 0 {
+			memberCount = 0
+		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO contacts(jid, lid, name, push_name, search_name, is_group, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO contacts(jid, lid, name, push_name, search_name, is_group, member_count, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(jid) DO UPDATE SET
-				lid         = CASE WHEN excluded.lid != '' THEN excluded.lid ELSE contacts.lid END,
-				name        = excluded.name,
-				push_name   = excluded.push_name,
-				search_name = excluded.search_name,
-				is_group    = excluded.is_group,
-				updated_at  = excluded.updated_at`,
-			c.ID, c.LID, c.Name, c.PushName, searchName, boolToInt(c.IsGroup), updatedAt,
+				lid          = CASE WHEN excluded.lid != '' THEN excluded.lid ELSE contacts.lid END,
+				name         = excluded.name,
+				push_name    = excluded.push_name,
+				search_name  = excluded.search_name,
+				is_group     = excluded.is_group,
+				member_count = CASE WHEN excluded.member_count > 0 THEN excluded.member_count ELSE contacts.member_count END,
+				updated_at   = excluded.updated_at`,
+			c.ID, c.LID, c.Name, c.PushName, searchName, boolToInt(c.IsGroup), memberCount, updatedAt,
 		); err != nil {
 			_ = tx.Rollback()
 			return fmt.Errorf("store: upsert contact %s: %w", c.ID, err)
@@ -74,13 +91,59 @@ func (s *Store) UpsertContacts(ctx context.Context, contacts []model.Contact) er
 	return nil
 }
 
+// SetPushName records a WhatsApp push name for jid. Meaningless names are
+// ignored. It reports whether the stored value changed; unknown contacts get a
+// new row (name stays empty).
+func (s *Store) SetPushName(ctx context.Context, jid, pushName string) (bool, error) {
+	pushName = model.CleanPushName(pushName)
+	if strings.TrimSpace(jid) == "" || pushName == "" || model.IsGroupID(jid) {
+		return false, nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("store: begin set push name: %w", err)
+	}
+	var name, prev sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT name, push_name FROM contacts WHERE jid = ?`, jid).Scan(&name, &prev)
+	exists := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		_ = tx.Rollback()
+		return false, fmt.Errorf("store: read push name %s: %w", jid, err)
+	}
+	if exists && prev.String == pushName {
+		_ = tx.Rollback()
+		return false, nil
+	}
+	nowMs := s.now().UnixMilli()
+	searchName := buildSearchName(jid, name.String, pushName)
+	if exists {
+		_, err = tx.ExecContext(ctx, `UPDATE contacts SET push_name = ?, search_name = ?, updated_at = ? WHERE jid = ?`,
+			pushName, searchName, nowMs, jid)
+	} else {
+		lid := ""
+		if model.IsLIDID(jid) {
+			lid = jid
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO contacts(jid, lid, name, push_name, search_name, is_group, updated_at) VALUES (?, ?, '', ?, ?, 0, ?)`,
+			jid, lid, pushName, searchName, nowMs)
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		return false, fmt.Errorf("store: set push name %s: %w", jid, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("store: commit set push name: %w", err)
+	}
+	return true, nil
+}
+
 // GetContact returns a contact enriched with GhostCount, Mode, VIP, and Phone,
 // or ErrNotFound if no matching row exists.
 func (s *Store) GetContact(ctx context.Context, id string) (model.Contact, error) {
 	row := s.db.QueryRowContext(ctx, `
 		SELECT
 			c.jid, COALESCE(c.lid, ''), COALESCE(c.name, ''), COALESCE(c.push_name, ''),
-			c.is_group, c.updated_at,
+			c.is_group, c.updated_at, c.member_count,
 			CASE WHEN c.is_group = 1
 				THEN (SELECT COUNT(*) FROM sessions s WHERE s.chat_id = c.jid AND s.state = ?)
 				ELSE (SELECT COUNT(*) FROM sessions s WHERE s.sender_id = c.jid AND s.state = ?)
@@ -145,7 +208,7 @@ func (s *Store) ListContacts(ctx context.Context, q ContactQuery) ([]model.Conta
 	b.WriteString(`
 		SELECT
 			c.jid, COALESCE(c.lid, ''), COALESCE(c.name, ''), COALESCE(c.push_name, ''),
-			c.is_group, c.updated_at,
+			c.is_group, c.updated_at, c.member_count,
 			CASE WHEN c.is_group = 1
 				THEN (SELECT COUNT(*) FROM sessions s WHERE s.chat_id = c.jid AND s.state = ?)
 				ELSE (SELECT COUNT(*) FROM sessions s WHERE s.sender_id = c.jid AND s.state = ?)
@@ -195,7 +258,7 @@ func (s *Store) ListContacts(ctx context.Context, q ContactQuery) ([]model.Conta
 		)
 		if err := rows.Scan(
 			&c.ID, &c.LID, &c.Name, &c.PushName,
-			&isGroup, &c.UpdatedAt, &c.GhostCount,
+			&isGroup, &c.UpdatedAt, &c.MemberCount, &c.GhostCount,
 			&c.Mode, &vip, &lastTyping,
 		); err != nil {
 			return nil, fmt.Errorf("store: scan contact: %w", err)
@@ -203,8 +266,9 @@ func (s *Store) ListContacts(ctx context.Context, q ContactQuery) ([]model.Conta
 		c.IsGroup = isGroup != 0
 		c.VIP = vip != 0
 		if !c.IsGroup {
-			c.Phone = formatPhone(c.ID)
+			c.Phone = model.PhoneDigits(c.ID)
 		}
+		c.IsSaved = strings.TrimSpace(c.Name) != ""
 		items = append(items, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -274,7 +338,7 @@ func scanContact(sc rowScanner) (model.Contact, error) {
 	)
 	if err := sc.Scan(
 		&c.ID, &c.LID, &c.Name, &c.PushName,
-		&isGroup, &c.UpdatedAt, &c.GhostCount,
+		&isGroup, &c.UpdatedAt, &c.MemberCount, &c.GhostCount,
 		&c.Mode, &vip,
 	); err != nil {
 		return model.Contact{}, err
@@ -282,7 +346,8 @@ func scanContact(sc rowScanner) (model.Contact, error) {
 	c.IsGroup = isGroup != 0
 	c.VIP = vip != 0
 	if !c.IsGroup {
-		c.Phone = formatPhone(c.ID)
+		c.Phone = model.PhoneDigits(c.ID)
 	}
+	c.IsSaved = strings.TrimSpace(c.Name) != ""
 	return c, nil
 }

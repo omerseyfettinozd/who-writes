@@ -158,6 +158,18 @@ var migrations = []migration{
 			)`,
 		},
 	},
+	{
+		// v2.1: contacts.name holds only the address-book name; member_count
+		// is the joined-group participant count.
+		version: 2,
+		stmts: []string{
+			`ALTER TABLE contacts ADD COLUMN member_count INTEGER NOT NULL DEFAULT 0`,
+			// Older builds stored push name / phone as a fallback "name".
+			`UPDATE contacts SET name = '' WHERE is_group = 0 AND name != '' AND (
+				name = COALESCE(push_name, '') OR name = jid OR
+				name = CASE WHEN instr(jid, '@') > 0 THEN substr(jid, 1, instr(jid, '@') - 1) ELSE jid END)`,
+		},
+	},
 }
 
 func (s *Store) migrate(ctx context.Context) error {

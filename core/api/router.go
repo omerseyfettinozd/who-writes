@@ -270,6 +270,57 @@ func (r *Router) dispatch(ctx context.Context, method string, rawParams json.Raw
 		}
 		return ContactsListResult{Items: items}, nil
 
+	case "chats.list":
+		var p ChatsListParams
+		if err := decodeParams(rawParams, &p, true); err != nil {
+			return nil, err
+		}
+		switch p.Kind {
+		case "contact", "group":
+		default:
+			return nil, NewError(CodeInvalidParams, fmt.Sprintf("invalid kind %q (want \"contact\" or \"group\")", p.Kind))
+		}
+		if p.Limit < 0 {
+			return nil, NewError(CodeInvalidParams, "limit must be >= 0")
+		}
+		if p.Offset < 0 {
+			return nil, NewError(CodeInvalidParams, "offset must be >= 0")
+		}
+		res, err := r.b.ChatsList(ctx, p)
+		if err != nil {
+			return nil, mapError(err)
+		}
+		if res.Items == nil {
+			res.Items = make([]ChatSummary, 0)
+		}
+		return res, nil
+
+	case "groups.pulse":
+		var p GroupsPulseParams
+		if err := decodeParams(rawParams, &p, true); err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(p.GroupID) == "" {
+			return nil, NewError(CodeInvalidParams, "groupId is required")
+		}
+		if !strings.HasSuffix(p.GroupID, "@g.us") {
+			return nil, NewError(CodeInvalidParams, "groupId must be a group JID (…@g.us)")
+		}
+		gp, err := r.b.GroupsPulse(ctx, p.GroupID)
+		if err != nil {
+			return nil, mapError(err)
+		}
+		if gp.Live == nil {
+			gp.Live = make([]SessionDTO, 0)
+		}
+		if gp.Leaders == nil {
+			gp.Leaders = make([]MemberStat, 0)
+		}
+		if gp.Members == nil {
+			gp.Members = make([]MemberStat, 0)
+		}
+		return gp, nil
+
 	case "rules.list":
 		if err := expectEmptyParams(rawParams); err != nil {
 			return nil, err

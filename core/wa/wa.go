@@ -50,6 +50,9 @@ type Handlers struct {
 	OnPairSuccess     func(me model.Me)
 	OnContactsChanged func()
 	OnDisconnected    func()
+	// OnPushName reports a meaningful WhatsApp push name for a canonical JID
+	// (PN preferred, LID otherwise); called only when the name changed.
+	OnPushName func(jid, pushName string)
 }
 
 // Config configures a WhatsApp Client.
@@ -85,6 +88,9 @@ type Client struct {
 
 	lids   LIDCache // memoizing wrapper around cfg.LIDs (nil when unset)
 	groups groupsCache
+
+	pushMu    sync.Mutex
+	pushNames map[string]string // jid -> last reported push name
 
 	removeHandlers func(old *whatsmeow.Client)
 
@@ -568,6 +574,24 @@ func (c *Client) checkHealth() {
 	}
 }
 
+const maxPushNameEntries = 20000
+
+// recordMessagePushName extracts the sender's push name from an incoming
+// message (any non-own, non-broadcast message, content or not).
+func (c *Client) recordMessagePushName(ctx context.Context, evt *events.Message) {
+	if evt == nil || evt.Info.PushName == "" || shouldIgnoreSource(evt.Info.MessageSource) {
+		return
+	}
+	id, ok := normalizeIdentity(ctx, evt.Info.MessageSource, c.waLIDLookup, c.lids)
+	if !ok || id.SenderID == "" {
+		return
+	}
+	if sender, err := types.ParseJID(id.SenderID); err == nil && c.isSelf(sender) {
+		return
+	}
+	c.notePushName(id.SenderID, evt.Info.PushName)
+}
+
 func (c *Client) handleEvent(raw any) {
 	ctx := c.eventContext()
 
@@ -579,6 +603,7 @@ func (c *Client) handleEvent(raw any) {
 		}
 
 	case *events.Message:
+		c.recordMessagePushName(ctx, evt)
 		sig, ok := messageFromEvent(ctx, evt, c.now(), c.waLIDLookup, c.lids)
 		if ok && c.cfg.Handlers.OnMessage != nil {
 			c.cfg.Handlers.OnMessage(sig)
@@ -649,6 +674,9 @@ func (c *Client) handleEvent(raw any) {
 		}
 
 	case *events.PushName:
+		if canonical, _ := normalizeJID(ctx, evt.JID, evt.JIDAlt, c.waLIDLookup, c.lids); canonical != "" && !c.isSelf(evt.JID) {
+			c.notePushName(canonical, evt.NewPushName)
+		}
 		if c.lids != nil && !evt.JID.IsEmpty() && !evt.JIDAlt.IsEmpty() {
 			_, _ = normalizeJID(ctx, evt.JID, evt.JIDAlt, c.waLIDLookup, c.lids)
 		}

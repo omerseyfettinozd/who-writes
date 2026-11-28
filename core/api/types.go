@@ -86,41 +86,48 @@ func EncodeEvent(ev Event) ([]byte, error) {
 
 // SessionDTO is the wire representation of a typing session with Unix ms times.
 type SessionDTO struct {
-	ID           string `json:"id"`
-	ChatID       string `json:"chatId"`
-	SenderID     string `json:"senderId"`
-	IsGroup      bool   `json:"isGroup"`
-	ChatName     string `json:"chatName"`
-	SenderName   string `json:"senderName"`
-	Media        string `json:"media"`
-	State        string `json:"state"`
-	Reason       string `json:"reason"`
-	StartedAt    int64  `json:"startedAt"`
-	LastSignalAt int64  `json:"lastSignalAt"`
-	PausedAt     *int64 `json:"pausedAt,omitempty"`
-	EndedAt      *int64 `json:"endedAt,omitempty"`
-	Signals      int    `json:"signals"`
-	TypedMs      int64  `json:"typedMs"`
-	Notified     bool   `json:"notified"`
+	ID         string `json:"id"`
+	ChatID     string `json:"chatId"`
+	SenderID   string `json:"senderId"`
+	IsGroup    bool   `json:"isGroup"`
+	ChatName   string `json:"chatName"`   // = chatTitle (backward compatibility)
+	SenderName string `json:"senderName"` // = senderTitle (backward compatibility)
+	// Title/subtitle follow DESIGN v2.1 §B (model.Describe).
+	SenderTitle    string `json:"senderTitle"`
+	SenderSubtitle string `json:"senderSubtitle"`
+	ChatTitle      string `json:"chatTitle"`
+	Media          string `json:"media"`
+	State          string `json:"state"`
+	Reason         string `json:"reason"`
+	StartedAt      int64  `json:"startedAt"`
+	LastSignalAt   int64  `json:"lastSignalAt"`
+	PausedAt       *int64 `json:"pausedAt,omitempty"`
+	EndedAt        *int64 `json:"endedAt,omitempty"`
+	Signals        int    `json:"signals"`
+	TypedMs        int64  `json:"typedMs"`
+	Notified       bool   `json:"notified"`
 }
 
 // ToSessionDTO converts a store.SessionRow into its JSON-RPC wire representation.
 func ToSessionDTO(row store.SessionRow) SessionDTO {
 	dto := SessionDTO{
-		ID:           row.ID,
-		ChatID:       row.ChatID,
-		SenderID:     row.SenderID,
-		IsGroup:      row.IsGroup,
-		ChatName:     row.ChatName,
-		SenderName:   row.SenderName,
-		Media:        row.Media,
-		State:        row.State,
-		Reason:       row.Reason,
-		StartedAt:    row.StartedAt.UnixMilli(),
-		LastSignalAt: row.LastSignalAt.UnixMilli(),
-		Signals:      row.Signals,
-		TypedMs:      row.TypedMs,
-		Notified:     row.Notified,
+		ID:             row.ID,
+		ChatID:         row.ChatID,
+		SenderID:       row.SenderID,
+		IsGroup:        row.IsGroup,
+		ChatName:       row.ChatTitle,
+		SenderName:     row.SenderTitle,
+		SenderTitle:    row.SenderTitle,
+		SenderSubtitle: row.SenderSubtitle,
+		ChatTitle:      row.ChatTitle,
+		Media:          row.Media,
+		State:          row.State,
+		Reason:         row.Reason,
+		StartedAt:      row.StartedAt.UnixMilli(),
+		LastSignalAt:   row.LastSignalAt.UnixMilli(),
+		Signals:        row.Signals,
+		TypedMs:        row.TypedMs,
+		Notified:       row.Notified,
 	}
 	if row.PausedAt != nil {
 		ms := row.PausedAt.UnixMilli()
@@ -295,6 +302,52 @@ type GroupParticipantsParams struct {
 	GroupID string `json:"groupId"`
 }
 
+// ChatSummary and MemberStat are the v2.1 wire types (docs/ARCHITECTURE.md §9.4).
+type (
+	ChatSummary = model.ChatSummary
+	MemberStat  = model.MemberStat
+)
+
+// Limits of chats.list.
+const (
+	ChatsDefaultLimit = 100
+	ChatsMaxLimit     = 500
+)
+
+// ChatsListParams is the params payload for chats.list. ActiveOnly defaults to
+// true when omitted.
+type ChatsListParams struct {
+	Kind       string `json:"kind"`
+	ActiveOnly *bool  `json:"activeOnly,omitempty"`
+	Query      string `json:"query,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+	Offset     int    `json:"offset,omitempty"`
+}
+
+// ActiveOnlyValue returns ActiveOnly with its default (true).
+func (p ChatsListParams) ActiveOnlyValue() bool { return p.ActiveOnly == nil || *p.ActiveOnly }
+
+// ChatsListResult is the result payload for chats.list.
+type ChatsListResult struct {
+	Items []ChatSummary `json:"items"`
+	Total int           `json:"total"`
+}
+
+// GroupsPulseParams is the params payload for groups.pulse.
+type GroupsPulseParams struct {
+	GroupID string `json:"groupId"`
+}
+
+// GroupPulse is the result payload for groups.pulse.
+type GroupPulse struct {
+	Group   ChatSummary    `json:"group"`
+	Live    []SessionDTO   `json:"live"`
+	Leaders []MemberStat   `json:"leaders"`
+	Members []MemberStat   `json:"members"`
+	Heatmap [7][24]int     `json:"heatmap"` // 0 = Monday, service-local hours
+	Busiest *model.Busiest `json:"busiest,omitempty"`
+}
+
 // RulesListResult is the result payload for rules.list.
 type RulesListResult struct {
 	Items []model.Rule `json:"items"`
@@ -358,6 +411,8 @@ type Backend interface {
 	StatsContact(ctx context.Context, id string) (ContactStatsDTO, error)
 	ContactsList(ctx context.Context, p ContactsListParams) ([]model.Contact, error)
 	GroupParticipants(ctx context.Context, groupID string) ([]model.Contact, error)
+	ChatsList(ctx context.Context, p ChatsListParams) (ChatsListResult, error)
+	GroupsPulse(ctx context.Context, groupID string) (GroupPulse, error)
 	RulesList(ctx context.Context) ([]model.Rule, error)
 	RulesSet(ctx context.Context, r model.Rule) (model.Rule, error)
 	RulesDelete(ctx context.Context, id string) error

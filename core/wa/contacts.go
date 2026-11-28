@@ -12,18 +12,17 @@ import (
 	"github.com/omerseyfettinozd/who-writes/core/model"
 )
 
-func bestContactName(info types.ContactInfo, fallback string) string {
+// bestContactName returns only the address-book saved name: FullName, else
+// FirstName, else BusinessName. The WhatsApp push name is never a fallback
+// (it lives in model.Contact.PushName); "" means "not saved".
+func bestContactName(info types.ContactInfo) string {
 	switch {
-	case info.FullName != "":
-		return info.FullName
-	case info.FirstName != "":
-		return info.FirstName
-	case info.BusinessName != "":
-		return info.BusinessName
-	case info.PushName != "":
-		return info.PushName
+	case strings.TrimSpace(info.FullName) != "":
+		return strings.TrimSpace(info.FullName)
+	case strings.TrimSpace(info.FirstName) != "":
+		return strings.TrimSpace(info.FirstName)
 	default:
-		return fallback
+		return strings.TrimSpace(info.BusinessName)
 	}
 }
 
@@ -37,9 +36,65 @@ func mergeContact(dst *model.Contact, src model.Contact) {
 	if dst.PushName == "" && src.PushName != "" {
 		dst.PushName = src.PushName
 	}
-	if (dst.Name == "" || dst.Name == dst.ID || dst.Name == dst.Phone) && src.Name != "" {
+	if dst.Name == "" && src.Name != "" {
 		dst.Name = src.Name
 	}
+}
+
+// selfIDs returns the own account's identities (PN and LID, non-AD) as strings.
+func selfIDs(cli *whatsmeow.Client) map[string]struct{} {
+	out := make(map[string]struct{}, 2)
+	if cli == nil || cli.Store == nil {
+		return out
+	}
+	if id := cli.Store.ID; id != nil && !id.IsEmpty() {
+		out[canonicalPN(*id)] = struct{}{}
+	}
+	if lid := cli.Store.LID; !lid.IsEmpty() {
+		out[canonicalLID(lid).String()] = struct{}{}
+	}
+	return out
+}
+
+// isSelf reports whether jid (PN or LID, any device) is the own account.
+func (c *Client) isSelf(jid types.JID) bool {
+	c.mu.Lock()
+	cli := c.wa
+	c.mu.Unlock()
+	jid = jid.ToNonAD()
+	if jid.IsEmpty() {
+		return false
+	}
+	ids := selfIDs(cli)
+	switch {
+	case isPNServer(jid.Server):
+		_, ok := ids[canonicalPN(jid)]
+		return ok
+	case isLIDServer(jid.Server):
+		_, ok := ids[canonicalLID(jid).String()]
+		return ok
+	}
+	return false
+}
+
+// notePushName reports a (meaningful, changed) push name for a canonical JID.
+// An in-memory cache keeps per-message events from reaching the store.
+func (c *Client) notePushName(jid, pushName string) {
+	pushName = model.CleanPushName(pushName)
+	if jid == "" || pushName == "" || c.cfg.Handlers.OnPushName == nil {
+		return
+	}
+	c.pushMu.Lock()
+	if c.pushNames == nil || len(c.pushNames) >= maxPushNameEntries {
+		c.pushNames = make(map[string]string)
+	}
+	if c.pushNames[jid] == pushName {
+		c.pushMu.Unlock()
+		return
+	}
+	c.pushNames[jid] = pushName
+	c.pushMu.Unlock()
+	c.cfg.Handlers.OnPushName(jid, pushName)
 }
 
 // Contacts returns all known contacts from the local whatsmeow store together
@@ -58,10 +113,14 @@ func (c *Client) Contacts(ctx context.Context) ([]model.Contact, error) {
 		return nil, fmt.Errorf("get all contacts: %w", err)
 	}
 
+	self := selfIDs(cli)
 	byID := make(map[string]*model.Contact, len(allContacts))
 	for rawJID, info := range allContacts {
 		jid := rawJID.ToNonAD()
 		if !isPNServer(jid.Server) && !isLIDServer(jid.Server) {
+			continue
+		}
+		if c.isSelf(jid) {
 			continue
 		}
 
@@ -86,15 +145,19 @@ func (c *Client) Contacts(ctx context.Context) ([]model.Contact, error) {
 			}
 		}
 
-		fallback := phone
-		if fallback == "" {
-			fallback = canonical
+		if _, ok := self[canonical]; ok {
+			continue
 		}
+		if _, ok := self[lid]; ok && lid != "" {
+			continue
+		}
+		name := bestContactName(info)
 		entry := model.Contact{
 			ID:       canonical,
 			LID:      lid,
-			Name:     bestContactName(info, fallback),
-			PushName: info.PushName,
+			Name:     name,
+			IsSaved:  name != "",
+			PushName: model.CleanPushName(info.PushName),
 			Phone:    phone,
 			IsGroup:  false,
 		}
@@ -147,6 +210,7 @@ func (c *Client) GroupParticipants(ctx context.Context, groupID string) ([]model
 
 	allContacts, _ := cli.Store.Contacts.GetAllContacts(ctx)
 
+	self := selfIDs(cli)
 	out := make([]model.Contact, 0, len(info.Participants))
 	seen := make(map[string]struct{}, len(info.Participants))
 
@@ -172,6 +236,12 @@ func (c *Client) GroupParticipants(ctx context.Context, groupID string) ([]model
 
 		canonical, lidStr := normalizeJID(ctx, primary, alt, c.waLIDLookup, c.lids)
 		if canonical == "" {
+			continue
+		}
+		if _, ok := self[canonical]; ok {
+			continue
+		}
+		if _, ok := self[lidStr]; ok && lidStr != "" {
 			continue
 		}
 		if _, dup := seen[canonical]; dup {
@@ -219,19 +289,17 @@ func (c *Client) GroupParticipants(ctx context.Context, groupID string) ([]model
 			}
 		}
 
-		fallback := p.DisplayName
-		if fallback == "" {
-			fallback = phone
+		name := bestContactName(ci)
+		push := model.CleanPushName(ci.PushName)
+		if push == "" {
+			push = model.CleanPushName(p.DisplayName)
 		}
-		if fallback == "" {
-			fallback = canonical
-		}
-
 		out = append(out, model.Contact{
 			ID:       canonical,
 			LID:      lidStr,
-			Name:     bestContactName(ci, fallback),
-			PushName: ci.PushName,
+			Name:     name,
+			IsSaved:  name != "",
+			PushName: push,
 			Phone:    phone,
 			IsGroup:  false,
 		})
@@ -287,7 +355,7 @@ func (c *Client) joinedGroups(ctx context.Context, cli *whatsmeow.Client) []mode
 		if name == "" {
 			name = gid
 		}
-		out = append(out, model.Contact{ID: gid, Name: name, IsGroup: true})
+		out = append(out, model.Contact{ID: gid, Name: name, IsSaved: g.Name != "", IsGroup: true, MemberCount: len(g.Participants)})
 		c.cacheGroupParticipantLIDs(ctx, g.Participants)
 	}
 	c.groups.set(out, now)

@@ -71,8 +71,8 @@ func TestOpenMigrationsAndDSN(t *testing.T) {
 	if err := s.db.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("schema_version: %v", err)
 	}
-	if version != 1 {
-		t.Fatalf("schema_version = %d, want 1", version)
+	if version != len(migrations) {
+		t.Fatalf("schema_version = %d, want %d", version, len(migrations))
 	}
 
 	// Reopening the same DB must be idempotent.
@@ -183,16 +183,16 @@ func TestSessionsUpsertGetFiltersSearchAndPagination(t *testing.T) {
 		t.Fatalf("GetSession missing err = %v, want ErrNotFound", err)
 	}
 
-	// Display name resolution: name -> push_name -> phone -> LID "Bilinmeyen"
+	// Title resolution (model.Describe): saved name -> "~ push" -> phone -> LID "Gizli numara"
 	cases := []struct {
 		id         string
 		chatName   string
 		senderName string
 	}{
 		{"s1", "Şükrü Yılmaz", "Şükrü Yılmaz"},
-		{"s2", "IŞIK", "IŞIK"},
+		{"s2", "~ IŞIK", "~ IŞIK"},
 		{"s3", "+90 535 123 45 67", "+90 535 123 45 67"},
-		{"s4", "İstanbul Ekibi", "Bilinmeyen"},
+		{"s4", "İstanbul Ekibi", "Gizli numara"},
 		{"s5", "İstanbul Ekibi", "Şükrü Yılmaz"},
 	}
 	for _, tc := range cases {
@@ -599,7 +599,7 @@ func TestContactsRulesAndLID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetContact: %v", err)
 	}
-	if c1.Phone != "+90 532 100 00 01" || c1.GhostCount != 1 || c1.Mode != model.ModeLog || c1.LID != "111@lid" {
+	if c1.Phone != "905321000001" || !c1.IsSaved || c1.GhostCount != 1 || c1.Mode != model.ModeLog || c1.LID != "111@lid" {
 		t.Fatalf("GetContact c1 = %+v", c1)
 	}
 	if _, err := s.GetContact(ctx, "missing@s.whatsapp.net"); !errors.Is(err, ErrNotFound) {

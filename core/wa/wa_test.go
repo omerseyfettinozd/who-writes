@@ -521,17 +521,20 @@ func TestEnsureSQLite3DriverAndPragma(t *testing.T) {
 }
 
 func TestContactHelpers(t *testing.T) {
-	if got := bestContactName(types.ContactInfo{FullName: "Ali Veli", FirstName: "Ali", PushName: "aliv"}, "90555"); got != "Ali Veli" {
+	if got := bestContactName(types.ContactInfo{FullName: "Ali Veli", FirstName: "Ali", PushName: "aliv"}); got != "Ali Veli" {
 		t.Fatalf("bestContactName full = %q", got)
 	}
-	if got := bestContactName(types.ContactInfo{BusinessName: "Kafe", PushName: "kafe"}, "90555"); got != "Kafe" {
+	if got := bestContactName(types.ContactInfo{BusinessName: "Kafe", PushName: "kafe"}); got != "Kafe" {
 		t.Fatalf("bestContactName business = %q", got)
 	}
-	if got := bestContactName(types.ContactInfo{}, "90555"); got != "90555" {
-		t.Fatalf("bestContactName fallback = %q", got)
+	if got := bestContactName(types.ContactInfo{PushName: "sadece push"}); got != "" {
+		t.Fatalf("bestContactName must not fall back to push name, got %q", got)
+	}
+	if got := bestContactName(types.ContactInfo{FirstName: "Ali", PushName: "aliv"}); got != "Ali" {
+		t.Fatalf("bestContactName first = %q", got)
 	}
 
-	dst := model.Contact{ID: "905551234567@s.whatsapp.net", Name: "905551234567", Phone: "905551234567"}
+	dst := model.Contact{ID: "905551234567@s.whatsapp.net", Phone: "905551234567"}
 	mergeContact(&dst, model.Contact{LID: "111@lid", Name: "Mehmet", PushName: "Memo"})
 	if dst.LID != "111@lid" || dst.Name != "Mehmet" || dst.PushName != "Memo" {
 		t.Fatalf("unexpected merged contact: %+v", dst)
@@ -1093,5 +1096,89 @@ func TestGroupsCache(t *testing.T) {
 	}
 	if l, ok := g.stale(); !ok || len(l) != 1 {
 		t.Fatal("stale should keep last list")
+	}
+}
+
+func TestPushNameRecording(t *testing.T) {
+	ctx := context.Background()
+	discardLog := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	type got struct{ jid, name string }
+	var mu sync.Mutex
+	var recorded []got
+
+	cli, err := newClientWithContainer(ctx, Config{
+		Platform: "linux", Version: "2.0.0", Log: discardLog, LIDs: newMemLIDCache(),
+		Handlers: Handlers{OnPushName: func(jid, name string) {
+			mu.Lock()
+			recorded = append(recorded, got{jid, name})
+			mu.Unlock()
+		}},
+	}, discardLog, nil, &fakeDeviceContainer{})
+	if err != nil {
+		t.Fatalf("newClientWithContainer: %v", err)
+	}
+	defer func() { _ = cli.Close() }()
+
+	me := types.JID{User: "905320000000", Device: 3, Server: types.DefaultUserServer}
+	meLID := types.JID{User: "9990001", Server: types.HiddenUserServer}
+	cli.wa.Store.ID = &me
+	cli.wa.Store.LID = meLID
+
+	ali := types.NewJID("905321000001", types.DefaultUserServer)
+	lid := types.NewJID("5550001", types.HiddenUserServer)
+	group := types.NewJID("120363000001", types.GroupServer)
+
+	msg := func(chat, sender types.JID, push string, fromMe bool) *events.Message {
+		return &events.Message{
+			Info: types.MessageInfo{
+				MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsFromMe: fromMe, IsGroup: chat.Server == types.GroupServer},
+				ID:            "M", PushName: push, Timestamp: time.Now(),
+			},
+			// Reactions/non-content messages still carry the push name.
+			Message: &waE2E.Message{},
+		}
+	}
+
+	// Incoming DM message: recorded for the canonical PN.
+	cli.handleEvent(msg(ali, ali, "Ali V.", false))
+	// Same name again: served from cache, no second call.
+	cli.handleEvent(msg(ali, ali, "Ali V.", false))
+	// Meaningless names: ignored.
+	for _, bad := range []string{"", " ", ".", "..", "-", "_"} {
+		cli.handleEvent(msg(ali, ali, bad, false))
+	}
+	// Own messages and own PushName events: never recorded.
+	cli.handleEvent(msg(ali, me, "Ben", true))
+	cli.handleEvent(&events.PushName{JID: me, NewPushName: "Ben"})
+	cli.handleEvent(&events.PushName{JID: meLID, NewPushName: "Ben"})
+	// Group message: recorded for the participant, not the group.
+	cli.handleEvent(msg(group, lid, "Gizli Veli", false))
+	// Changed name is reported again.
+	cli.handleEvent(msg(ali, ali, "Ali Veli", false))
+	// events.PushName for another user.
+	zed := types.NewJID("905321000009", types.DefaultUserServer)
+	cli.handleEvent(&events.PushName{JID: zed, NewPushName: "  Zed  "})
+	cli.handleEvent(&events.PushName{JID: zed, NewPushName: "Zed"}) // unchanged after trimming
+
+	want := []got{
+		{"905321000001@s.whatsapp.net", "Ali V."},
+		{"5550001@lid", "Gizli Veli"},
+		{"905321000001@s.whatsapp.net", "Ali Veli"},
+		{"905321000009@s.whatsapp.net", "Zed"},
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(recorded) != len(want) {
+		t.Fatalf("recorded = %+v, want %+v", recorded, want)
+	}
+	for i := range want {
+		if recorded[i] != want[i] {
+			t.Fatalf("recorded[%d] = %+v, want %+v", i, recorded[i], want[i])
+		}
+	}
+
+	if !cli.isSelf(types.JID{User: "905320000000", Device: 7, Server: types.DefaultUserServer}) || !cli.isSelf(meLID) || cli.isSelf(ali) {
+		t.Fatal("isSelf must match own PN (any device) and LID only")
 	}
 }

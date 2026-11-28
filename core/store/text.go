@@ -3,6 +3,8 @@ package store
 import (
 	"strings"
 	"unicode"
+
+	"github.com/omerseyfettinozd/who-writes/core/model"
 )
 
 // foldSearch normalizes text for accent-insensitive, Turkish-aware substring
@@ -88,62 +90,12 @@ func buildSearchName(jid, name, pushName string) string {
 	return foldSearch(strings.Join(parts, " "))
 }
 
-func jidUser(jid string) string {
-	user := jid
-	if at := strings.IndexByte(user, '@'); at >= 0 {
-		user = user[:at]
-	}
-	if colon := strings.IndexByte(user, ':'); colon >= 0 {
-		user = user[:colon]
-	}
-	return user
-}
+func jidUser(jid string) string { return model.IDUser(jid) }
 
-func isAllDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
-}
+// formatPhone formats a phone-number JID ("+90 5xx xxx xx xx"); see model.FormatPhone.
+func formatPhone(jid string) string { return model.FormatPhone(jid) }
 
-// formatPhone formats a phone-number JID user part. Turkish 12-digit numbers
-// ("90" + 10 digits) use "+90 5xx xxx xx xx"; other numeric JIDs use "+<digits>".
-func formatPhone(jid string) string {
-	if jid == "" || strings.HasSuffix(jid, "@lid") || strings.HasSuffix(jid, "@g.us") {
-		return ""
-	}
-	user := jidUser(jid)
-	if !isAllDigits(user) {
-		return ""
-	}
-	if len(user) == 12 && strings.HasPrefix(user, "90") {
-		return "+90 " + user[2:5] + " " + user[5:8] + " " + user[8:10] + " " + user[10:12]
-	}
-	return "+" + user
-}
-
-// displayName resolves a human-readable label for a JID:
-// contact name -> push name -> formatted phone -> "Bilinmeyen" for LIDs.
+// displayName resolves the title of a JID per the identity rule (model.Describe).
 func displayName(jid, name, pushName string) string {
-	if n := strings.TrimSpace(name); n != "" {
-		return n
-	}
-	if p := strings.TrimSpace(pushName); p != "" {
-		return p
-	}
-	if strings.HasSuffix(jid, "@lid") {
-		return "Bilinmeyen"
-	}
-	if phone := formatPhone(jid); phone != "" {
-		return phone
-	}
-	if user := jidUser(jid); user != "" {
-		return user
-	}
-	return jid
+	return model.Describe(jid, model.IsGroupID(jid), name, pushName, 0).Title
 }

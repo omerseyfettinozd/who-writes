@@ -213,16 +213,18 @@ type Decision struct {
 
 // Contact is a person or group known to the app.
 type Contact struct {
-	ID         string `json:"id"`
-	LID        string `json:"lid,omitempty"`
-	Name       string `json:"name"`
-	PushName   string `json:"pushName,omitempty"`
-	Phone      string `json:"phone,omitempty"`
-	IsGroup    bool   `json:"isGroup"`
-	GhostCount int    `json:"ghostCount"`
-	Mode       string `json:"mode,omitempty"`
-	VIP        bool   `json:"vip"`
-	UpdatedAt  int64  `json:"updatedAt,omitempty"`
+	ID          string `json:"id"`
+	LID         string `json:"lid,omitempty"`
+	Name        string `json:"name"` // address-book saved name only ("" = not saved); groups: group name
+	PushName    string `json:"pushName,omitempty"`
+	Phone       string `json:"phone,omitempty"` // digits only
+	IsSaved     bool   `json:"isSaved"`
+	IsGroup     bool   `json:"isGroup"`
+	MemberCount int    `json:"memberCount,omitempty"`
+	GhostCount  int    `json:"ghostCount"`
+	Mode        string `json:"mode,omitempty"`
+	VIP         bool   `json:"vip"`
+	UpdatedAt   int64  `json:"updatedAt,omitempty"`
 }
 
 // ---------- Notifications ----------

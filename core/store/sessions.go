@@ -27,8 +27,12 @@ type ListQuery struct {
 // SessionRow is a stored Session enriched with resolved display names.
 type SessionRow struct {
 	model.Session
-	ChatName   string
-	SenderName string
+	// ChatName/SenderName equal ChatTitle/SenderTitle (kept for compatibility).
+	ChatName       string
+	SenderName     string
+	ChatTitle      string
+	SenderTitle    string
+	SenderSubtitle string
 }
 
 // UpsertSession inserts or updates a typing session.
@@ -85,7 +89,7 @@ func (s *Store) GetSession(ctx context.Context, id string) (SessionRow, error) {
 			s.id, s.chat_id, s.sender_id, s.is_group, s.media, s.state, s.reason,
 			s.started_at, s.last_signal_at, s.paused_at, s.ended_at,
 			s.signals, s.typed_ms, s.notified,
-			COALESCE(cc.name, ''), COALESCE(cc.push_name, ''),
+			COALESCE(cc.name, ''), COALESCE(cc.push_name, ''), COALESCE(cc.member_count, 0),
 			COALESCE(cs.name, ''), COALESCE(cs.push_name, '')
 		FROM sessions s
 		LEFT JOIN contacts cc ON cc.jid = s.chat_id
@@ -164,7 +168,7 @@ func (s *Store) ListSessions(ctx context.Context, q ListQuery) ([]SessionRow, *t
 			s.id, s.chat_id, s.sender_id, s.is_group, s.media, s.state, s.reason,
 			s.started_at, s.last_signal_at, s.paused_at, s.ended_at,
 			s.signals, s.typed_ms, s.notified,
-			COALESCE(cc.name, ''), COALESCE(cc.push_name, ''),
+			COALESCE(cc.name, ''), COALESCE(cc.push_name, ''), COALESCE(cc.member_count, 0),
 			COALESCE(cs.name, ''), COALESCE(cs.push_name, '')
 		FROM sessions s
 		LEFT JOIN contacts cc ON cc.jid = s.chat_id
@@ -304,23 +308,24 @@ type rowScanner interface {
 
 func scanSessionRow(sc rowScanner) (SessionRow, error) {
 	var (
-		sr         SessionRow
-		isGroup    int
-		notified   int
-		startedMs  int64
-		lastSigMs  int64
-		pausedMs   sql.NullInt64
-		endedMs    sql.NullInt64
-		chatName   string
-		chatPush   string
-		senderName string
-		senderPush string
+		sr          SessionRow
+		isGroup     int
+		notified    int
+		startedMs   int64
+		lastSigMs   int64
+		pausedMs    sql.NullInt64
+		endedMs     sql.NullInt64
+		chatName    string
+		chatPush    string
+		chatMembers int
+		senderName  string
+		senderPush  string
 	)
 	err := sc.Scan(
 		&sr.ID, &sr.ChatID, &sr.SenderID, &isGroup, &sr.Media, &sr.State, &sr.Reason,
 		&startedMs, &lastSigMs, &pausedMs, &endedMs,
 		&sr.Signals, &sr.TypedMs, &notified,
-		&chatName, &chatPush, &senderName, &senderPush,
+		&chatName, &chatPush, &chatMembers, &senderName, &senderPush,
 	)
 	if err != nil {
 		return SessionRow{}, err
@@ -331,7 +336,10 @@ func scanSessionRow(sc rowScanner) (SessionRow, error) {
 	sr.LastSignalAt = time.UnixMilli(lastSigMs).UTC()
 	sr.PausedAt = millisToTimePtr(pausedMs)
 	sr.EndedAt = millisToTimePtr(endedMs)
-	sr.ChatName = displayName(sr.ChatID, chatName, chatPush)
-	sr.SenderName = displayName(sr.SenderID, senderName, senderPush)
+	chat := model.Describe(sr.ChatID, sr.IsGroup, chatName, chatPush, chatMembers)
+	sender := model.Describe(sr.SenderID, false, senderName, senderPush, 0)
+	sr.ChatTitle, sr.ChatName = chat.Title, chat.Title
+	sr.SenderTitle, sr.SenderName = sender.Title, sender.Title
+	sr.SenderSubtitle = sender.Subtitle
 	return sr, nil
 }

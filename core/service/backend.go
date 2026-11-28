@@ -191,8 +191,11 @@ func (s *Service) GroupParticipants(ctx context.Context, groupID string) ([]mode
 	for i := range participants {
 		if existing, err := s.store.GetContact(ctx, participants[i].ID); err == nil {
 			participants[i].GhostCount = existing.GhostCount
-			if participants[i].Name == "" || participants[i].Name == participants[i].ID {
+			if participants[i].Name == "" {
 				participants[i].Name = existing.Name
+			}
+			if participants[i].PushName == "" {
+				participants[i].PushName = existing.PushName
 			}
 		}
 		if r, ok := participantRules[participants[i].ID]; ok {
@@ -201,6 +204,72 @@ func (s *Service) GroupParticipants(ctx context.Context, groupID string) ([]mode
 		}
 	}
 	return participants, nil
+}
+
+// selfIDs returns the own account identities (PN JID) to hide from lists.
+func (s *Service) selfIDs() []string {
+	if me := s.wa.Status().Me; me != nil && me.JID != "" {
+		return []string{me.JID}
+	}
+	return nil
+}
+
+// ChatsList implements api.Backend (docs/ARCHITECTURE.md §9.4).
+func (s *Service) ChatsList(ctx context.Context, p api.ChatsListParams) (api.ChatsListResult, error) {
+	limit := p.Limit
+	if limit <= 0 {
+		limit = api.ChatsDefaultLimit
+	}
+	if limit > api.ChatsMaxLimit {
+		limit = api.ChatsMaxLimit
+	}
+	items, total, err := s.store.ListChats(ctx, store.ChatsQuery{
+		Kind:       p.Kind,
+		ActiveOnly: p.ActiveOnlyValue(),
+		Query:      p.Query,
+		Limit:      limit,
+		Offset:     p.Offset,
+		ExcludeIDs: s.selfIDs(),
+	})
+	if err != nil {
+		return api.ChatsListResult{}, fmt.Errorf("service: list chats: %w", err)
+	}
+	if items == nil {
+		items = make([]api.ChatSummary, 0)
+	}
+	return api.ChatsListResult{Items: items, Total: total}, nil
+}
+
+// GroupsPulse implements api.Backend (docs/ARCHITECTURE.md §9.4). Members come
+// from stored sessions plus, when connected, the group's WhatsApp participants.
+func (s *Service) GroupsPulse(ctx context.Context, groupID string) (api.GroupPulse, error) {
+	var extra []model.Contact
+	if conn := s.wa.Status().Conn; conn == model.ConnConnected {
+		pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		participants, err := s.wa.GroupParticipants(pctx, groupID)
+		cancel()
+		if err != nil {
+			s.log.Debug("group participants unavailable for pulse", "error", err)
+		} else {
+			extra = participants
+		}
+	}
+	data, err := s.store.GroupPulse(ctx, groupID, s.loc, extra, s.selfIDs())
+	if err != nil {
+		return api.GroupPulse{}, fmt.Errorf("service: group pulse: %w", err)
+	}
+	live := make([]api.SessionDTO, len(data.Live))
+	for i, r := range data.Live {
+		live[i] = api.ToSessionDTO(r)
+	}
+	return api.GroupPulse{
+		Group:   data.Group,
+		Live:    live,
+		Leaders: data.Leaders,
+		Members: data.Members,
+		Heatmap: data.Heatmap,
+		Busiest: data.Busiest,
+	}, nil
 }
 
 // RulesList implements api.Backend.

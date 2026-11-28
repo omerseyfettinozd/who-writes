@@ -160,6 +160,14 @@ func (f *fakeService) StatsContact(context.Context, string) (api.ContactStatsDTO
 func (f *fakeService) ContactsList(context.Context, api.ContactsListParams) ([]model.Contact, error) {
 	return nil, nil
 }
+func (f *fakeService) ChatsList(context.Context, api.ChatsListParams) (api.ChatsListResult, error) {
+	return api.ChatsListResult{}, nil
+}
+
+func (f *fakeService) GroupsPulse(context.Context, string) (api.GroupPulse, error) {
+	return api.GroupPulse{}, nil
+}
+
 func (f *fakeService) GroupParticipants(context.Context, string) ([]model.Contact, error) {
 	return nil, nil
 }

@@ -35,6 +35,8 @@ type fakeBackend struct {
 	statsContactFn      func(ctx context.Context, id string) (ContactStatsDTO, error)
 	contactsListFn      func(ctx context.Context, p ContactsListParams) ([]model.Contact, error)
 	groupParticipantsFn func(ctx context.Context, groupID string) ([]model.Contact, error)
+	chatsListFn         func(ctx context.Context, p ChatsListParams) (ChatsListResult, error)
+	groupsPulseFn       func(ctx context.Context, groupID string) (GroupPulse, error)
 	rulesListFn         func(ctx context.Context) ([]model.Rule, error)
 	rulesSetFn          func(ctx context.Context, r model.Rule) (model.Rule, error)
 	rulesDeleteFn       func(ctx context.Context, id string) error
@@ -132,6 +134,22 @@ func (f *fakeBackend) ContactsList(ctx context.Context, p ContactsListParams) ([
 		return f.contactsListFn(ctx, p)
 	}
 	return []model.Contact{{ID: "905551112233@s.whatsapp.net", Name: "Ali"}}, nil
+}
+
+func (f *fakeBackend) ChatsList(ctx context.Context, p ChatsListParams) (ChatsListResult, error) {
+	f.record("chats.list")
+	if f.chatsListFn != nil {
+		return f.chatsListFn(ctx, p)
+	}
+	return ChatsListResult{}, nil
+}
+
+func (f *fakeBackend) GroupsPulse(ctx context.Context, groupID string) (GroupPulse, error) {
+	f.record("groups.pulse")
+	if f.groupsPulseFn != nil {
+		return f.groupsPulseFn(ctx, groupID)
+	}
+	return GroupPulse{}, nil
 }
 
 func (f *fakeBackend) GroupParticipants(ctx context.Context, groupID string) ([]model.Contact, error) {
@@ -586,8 +604,11 @@ func TestDTOConversions(t *testing.T) {
 			Reason:       model.ReasonPaused,
 			Notified:     true,
 		},
-		ChatName:   "Aile",
-		SenderName: "Ahmet",
+		ChatName:       "Aile",
+		SenderName:     "Ahmet",
+		ChatTitle:      "Aile",
+		SenderTitle:    "Ahmet",
+		SenderSubtitle: "+90 555 000 00 00",
 	}
 	dto := ToSessionDTO(row)
 	if dto.StartedAt != t0.UnixMilli() || dto.LastSignalAt != t1.UnixMilli() {
@@ -599,8 +620,18 @@ func TestDTOConversions(t *testing.T) {
 	if dto.EndedAt == nil || *dto.EndedAt != t2.UnixMilli() {
 		t.Fatalf("unexpected endedAt: %v", dto.EndedAt)
 	}
-	if dto.ChatName != "Aile" || dto.SenderName != "Ahmet" {
+	if dto.ChatName != "Aile" || dto.SenderName != "Ahmet" || dto.ChatTitle != "Aile" ||
+		dto.SenderTitle != "Ahmet" || dto.SenderSubtitle != "+90 555 000 00 00" {
 		t.Fatalf("unexpected names: %+v", dto)
+	}
+	raw, err := json.Marshal(dto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"senderTitle":"Ahmet"`, `"senderSubtitle":"+90 555 000 00 00"`, `"chatTitle":"Aile"`, `"senderName":"Ahmet"`, `"chatName":"Aile"`} {
+		if !strings.Contains(string(raw), key) {
+			t.Fatalf("session JSON missing %s: %s", key, raw)
+		}
 	}
 
 	cs := ToContactStatsDTO(store.ContactStats{
