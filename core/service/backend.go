@@ -240,6 +240,15 @@ func (s *Service) ChatsList(ctx context.Context, p api.ChatsListParams) (api.Cha
 	return api.ChatsListResult{Items: items, Total: total}, nil
 }
 
+// ChatsGet implements api.Backend (docs/ARCHITECTURE.md §9.4).
+func (s *Service) ChatsGet(ctx context.Context, id string) (api.ChatSummary, error) {
+	sum, err := s.store.GetChat(ctx, id)
+	if err != nil {
+		return api.ChatSummary{}, fmt.Errorf("service: get chat: %w", err)
+	}
+	return sum, nil
+}
+
 // GroupsPulse implements api.Backend (docs/ARCHITECTURE.md §9.4). Members come
 // from stored sessions plus, when connected, the group's WhatsApp participants.
 func (s *Service) GroupsPulse(ctx context.Context, groupID string) (api.GroupPulse, error) {

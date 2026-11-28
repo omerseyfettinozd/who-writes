@@ -199,3 +199,76 @@ func TestGroupsPulseWireShape(t *testing.T) {
 		}
 	}
 }
+
+func TestChatsGetRouter(t *testing.T) {
+	tests := []struct {
+		name        string
+		params      string
+		wantErrCode int
+		wantID      string
+	}{
+		{"pn jid", `{"id":"905321000001@s.whatsapp.net"}`, 0, "905321000001@s.whatsapp.net"},
+		{"lid", `{"id":"555001@lid"}`, 0, "555001@lid"},
+		{"group jid", `{"id":"120363000001@g.us"}`, 0, "120363000001@g.us"},
+		{"missing id", `{}`, CodeInvalidParams, ""},
+		{"empty id", `{"id":""}`, CodeInvalidParams, ""},
+		{"blank id", `{"id":"   "}`, CodeInvalidParams, ""},
+		{"not a jid", `{"id":"905321000001"}`, CodeInvalidParams, ""},
+		{"empty user", `{"id":"@s.whatsapp.net"}`, CodeInvalidParams, ""},
+		{"unknown domain", `{"id":"123@example.com"}`, CodeInvalidParams, ""},
+		{"unknown field", `{"id":"1@g.us","extra":1}`, CodeInvalidParams, ""},
+		{"wrong type", `{"id":123}`, CodeInvalidParams, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotID string
+			b := &fakeBackend{chatsGetFn: func(_ context.Context, id string) (ChatSummary, error) {
+				gotID = id
+				return ChatSummary{ID: id, Title: "Test"}, nil
+			}}
+			_, code := rpc(t, NewRouter(b, testLogger()), `{"jsonrpc":"2.0","id":1,"method":"chats.get","params":`+tc.params+`}`)
+			if code != tc.wantErrCode {
+				t.Fatalf("code = %d, want %d", code, tc.wantErrCode)
+			}
+			if tc.wantErrCode != 0 {
+				if b.lastCall() == "chats.get" {
+					t.Fatal("backend must not be called on invalid params")
+				}
+				return
+			}
+			if gotID != tc.wantID {
+				t.Fatalf("backend id = %q, want %q", gotID, tc.wantID)
+			}
+		})
+	}
+
+	if _, code := rpc(t, NewRouter(&fakeBackend{}, testLogger()), `{"jsonrpc":"2.0","id":2,"method":"chats.get"}`); code != CodeInvalidParams {
+		t.Fatalf("missing params code = %d", code)
+	}
+}
+
+func TestChatsGetWireShape(t *testing.T) {
+	ts := int64(1700000000000)
+	typed := int64(4200)
+	b := &fakeBackend{chatsGetFn: func(_ context.Context, id string) (ChatSummary, error) {
+		return ChatSummary{
+			ID: id, Title: "Ali", Subtitle: "+90 532 100 00 01", SavedName: "Ali", PushName: "ali",
+			Phone: "905321000001", IsSaved: true, LastActivityAt: &ts, LastState: "abandoned", LastTypedMs: &typed,
+			LastSenderTitle: "Ali", Ghost: 1, Sent: 2, Audio: 3, Total: 6, Mode: "log", VIP: true,
+		}, nil
+	}}
+	res, code := rpc(t, NewRouter(b, testLogger()), `{"jsonrpc":"2.0","id":1,"method":"chats.get","params":{"id":"905321000001@s.whatsapp.net"}}`)
+	if code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(res, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"id", "isGroup", "title", "subtitle", "savedName", "pushName", "phone", "isSaved", "lastActivityAt",
+		"lastState", "lastSenderTitle", "lastTypedMs", "ghost", "sent", "audio", "total", "mode", "vip"} {
+		if _, ok := m[k]; !ok {
+			t.Errorf("chat summary missing key %q: %s", k, res)
+		}
+	}
+}

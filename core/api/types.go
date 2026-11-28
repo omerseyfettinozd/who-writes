@@ -333,6 +333,11 @@ type ChatsListResult struct {
 	Total int           `json:"total"`
 }
 
+// ChatsGetParams is the params payload for chats.get.
+type ChatsGetParams struct {
+	ID string `json:"id"`
+}
+
 // GroupsPulseParams is the params payload for groups.pulse.
 type GroupsPulseParams struct {
 	GroupID string `json:"groupId"`
@@ -412,6 +417,7 @@ type Backend interface {
 	ContactsList(ctx context.Context, p ContactsListParams) ([]model.Contact, error)
 	GroupParticipants(ctx context.Context, groupID string) ([]model.Contact, error)
 	ChatsList(ctx context.Context, p ChatsListParams) (ChatsListResult, error)
+	ChatsGet(ctx context.Context, id string) (ChatSummary, error)
 	GroupsPulse(ctx context.Context, groupID string) (GroupPulse, error)
 	RulesList(ctx context.Context) ([]model.Rule, error)
 	RulesSet(ctx context.Context, r model.Rule) (model.Rule, error)

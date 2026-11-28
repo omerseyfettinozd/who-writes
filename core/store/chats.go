@@ -61,18 +61,9 @@ func (s *Store) ListChats(ctx context.Context, q ChatsQuery) ([]model.ChatSummar
 	if err != nil {
 		return nil, 0, err
 	}
-	ruleList, err := s.ListRules(ctx)
+	rulesByID, err := s.chatRulesByID(ctx, isGroup)
 	if err != nil {
 		return nil, 0, err
-	}
-	rulesByID := make(map[string]model.Rule)
-	for _, r := range ruleList {
-		switch {
-		case isGroup && r.GroupID != "" && r.ContactID == "":
-			rulesByID[r.GroupID] = r
-		case !isGroup && r.GroupID == "" && r.ContactID != "":
-			rulesByID[r.ContactID] = r
-		}
 	}
 
 	// Candidate set.
@@ -98,32 +89,15 @@ func (s *Store) ListChats(ctx context.Context, q ChatsQuery) ([]model.ChatSummar
 		if _, skip := excluded[id]; skip {
 			continue
 		}
-		c := contacts[id]
-		d := model.Describe(id, isGroup, c.name, c.pushName, c.memberCount)
-		sum := model.ChatSummary{
-			ID:          id,
-			IsGroup:     isGroup,
-			Title:       d.Title,
-			Subtitle:    d.Subtitle,
-			IsSaved:     d.IsSaved,
-			PushName:    model.CleanPushName(c.pushName),
-			Phone:       model.PhoneDigits(id),
-			MemberCount: c.memberCount,
-		}
-		if d.IsSaved {
-			sum.SavedName = strings.TrimSpace(c.name)
-		}
-		if r, ok := rulesByID[id]; ok {
-			sum.Mode, sum.VIP = r.Mode, r.VIP
-		}
-		var lastSender string
+		var aggPtr *chatAgg
 		if a, ok := aggs[id]; ok {
-			sum.Total, sum.Ghost, sum.Sent, sum.Audio = a.total, a.ghost, a.sent, a.audio
-			at, typed := a.lastAt, a.lastTypedMs
-			sum.LastActivityAt, sum.LastTypedMs = &at, &typed
-			sum.LastState = a.lastState
-			lastSender = a.lastSenderID
+			aggPtr = &a
 		}
+		var rulePtr *model.Rule
+		if r, ok := rulesByID[id]; ok {
+			rulePtr = &r
+		}
+		sum, lastSender := buildChatSummary(id, isGroup, contacts[id], aggPtr, rulePtr)
 		if q.Query != "" && !chatMatches(q.Query, sum) {
 			continue
 		}
@@ -187,6 +161,114 @@ func (s *Store) ListChats(ctx context.Context, q ChatsQuery) ([]model.ChatSummar
 		out[i] = e.sum
 	}
 	return out, total, nil
+}
+
+// IsValidChatID reports whether id is a valid WhatsApp person PN, LID, or group JID.
+func IsValidChatID(id string) bool {
+	if id == "" || strings.TrimSpace(id) != id || strings.ContainsAny(id, " \t\r\n") {
+		return false
+	}
+	user, server, ok := strings.Cut(id, "@")
+	if !ok || user == "" || strings.Contains(server, "@") {
+		return false
+	}
+	if strings.HasPrefix(user, ":") {
+		return false
+	}
+	switch server {
+	case "s.whatsapp.net", "c.us", "lid", "hosted.lid", "g.us":
+		return true
+	default:
+		return false
+	}
+}
+
+// GetChat returns the ChatSummary for a single person PN JID, LID, or group JID.
+// When the chat has no sessions or contact row, it returns a summary built via
+// model.Describe with zero counts. Unlike ListChats, it does not exclude any identity.
+func (s *Store) GetChat(ctx context.Context, id string) (model.ChatSummary, error) {
+	if !IsValidChatID(id) {
+		return model.ChatSummary{}, fmt.Errorf("%w: invalid chat id %q", ErrInvalidInput, id)
+	}
+	isGroup := model.IsGroupID(id)
+
+	aggs, err := s.chatAggregates(ctx, isGroup, id)
+	if err != nil {
+		return model.ChatSummary{}, err
+	}
+	contacts, err := s.chatContacts(ctx, isGroup, id)
+	if err != nil {
+		return model.ChatSummary{}, err
+	}
+	rulesByID, err := s.chatRulesByID(ctx, isGroup)
+	if err != nil {
+		return model.ChatSummary{}, err
+	}
+
+	var aggPtr *chatAgg
+	if a, ok := aggs[id]; ok {
+		aggPtr = &a
+	}
+	var rulePtr *model.Rule
+	if r, ok := rulesByID[id]; ok {
+		rulePtr = &r
+	}
+	sum, lastSender := buildChatSummary(id, isGroup, contacts[id], aggPtr, rulePtr)
+	if isGroup && lastSender != "" {
+		senders, err := s.lookupContacts(ctx, []string{lastSender})
+		if err != nil {
+			return model.ChatSummary{}, err
+		}
+		sc := senders[lastSender]
+		sum.LastSenderTitle = model.Describe(lastSender, false, sc.name, sc.pushName, 0).Title
+	}
+	return sum, nil
+}
+
+func (s *Store) chatRulesByID(ctx context.Context, isGroup bool) (map[string]model.Rule, error) {
+	ruleList, err := s.ListRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rulesByID := make(map[string]model.Rule)
+	for _, r := range ruleList {
+		switch {
+		case isGroup && r.GroupID != "" && r.ContactID == "":
+			rulesByID[r.GroupID] = r
+		case !isGroup && r.GroupID == "" && r.ContactID != "":
+			rulesByID[r.ContactID] = r
+		}
+	}
+	return rulesByID, nil
+}
+
+func buildChatSummary(id string, isGroup bool, c chatContact, a *chatAgg, r *model.Rule) (model.ChatSummary, string) {
+	d := model.Describe(id, isGroup, c.name, c.pushName, c.memberCount)
+	sum := model.ChatSummary{
+		ID:          id,
+		IsGroup:     isGroup,
+		Title:       d.Title,
+		Subtitle:    d.Subtitle,
+		IsSaved:     d.IsSaved,
+		PushName:    model.CleanPushName(c.pushName),
+		Phone:       model.PhoneDigits(id),
+		MemberCount: c.memberCount,
+	}
+	if d.IsSaved {
+		sum.SavedName = strings.TrimSpace(c.name)
+	}
+	if r != nil {
+		sum.Mode, sum.VIP = r.Mode, r.VIP
+	}
+	var lastSender string
+	if a != nil {
+		sum.Total, sum.Ghost, sum.Sent, sum.Audio = a.total, a.ghost, a.sent, a.audio
+		at, typed := a.lastAt, a.lastTypedMs
+		sum.LastActivityAt, sum.LastTypedMs = &at, &typed
+		sum.LastState = a.lastState
+		lastSender = a.lastSenderID
+	}
+	return sum, lastSender
 }
 
 func chatMatches(query string, c model.ChatSummary) bool {

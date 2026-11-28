@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -569,4 +570,123 @@ func TestSessionRowTitles(t *testing.T) {
 			t.Errorf("%s = %+v", tc.id, r)
 		}
 	}
+}
+
+func TestGetChat(t *testing.T) {
+	s := seedChats(t)
+	ctx := context.Background()
+
+	t.Run("saved contact matches ListChats", func(t *testing.T) {
+		got, err := s.GetChat(ctx, pnAli)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ID != pnAli || got.IsGroup || got.Title != "Ali Veli" || got.Subtitle != "+90 532 100 00 01" ||
+			!got.IsSaved || got.SavedName != "Ali Veli" || got.Phone != "905321000001" {
+			t.Fatalf("saved identity = %+v", got)
+		}
+		if got.Total != 4 || got.Ghost != 2 || got.Sent != 1 || got.Audio != 1 ||
+			got.LastState != model.SessionComposing || got.LastActivityAt == nil ||
+			*got.LastActivityAt != chatBase.Add(20*time.Minute).UnixMilli() ||
+			got.Mode != model.ModeLog || !got.VIP {
+			t.Fatalf("saved aggregates/rule = %+v", got)
+		}
+	})
+
+	t.Run("unsaved with pushName", func(t *testing.T) {
+		got, err := s.GetChat(ctx, pnPush)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Title != "~ Zeki" || got.Subtitle != "+90 532 100 00 03 · Rehberde kayıtlı değil" ||
+			got.IsSaved || got.SavedName != "" || got.PushName != "Zeki" || got.Phone != "905321000003" ||
+			got.Total != 2 || got.Ghost != 1 || got.Sent != 1 || got.Audio != 1 {
+			t.Fatalf("unsaved+push = %+v", got)
+		}
+	})
+
+	t.Run("completely unknown phone number", func(t *testing.T) {
+		const unknownPN = "905329998877@s.whatsapp.net"
+		got, err := s.GetChat(ctx, unknownPN)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ID != unknownPN || got.IsGroup || got.Title != "+90 532 999 88 77" ||
+			got.Subtitle != "Rehberde kayıtlı değil" || got.IsSaved || got.SavedName != "" ||
+			got.PushName != "" || got.Phone != "905329998877" ||
+			got.Total != 0 || got.Ghost != 0 || got.Sent != 0 || got.Audio != 0 ||
+			got.LastActivityAt != nil || got.LastTypedMs != nil || got.LastState != "" || got.LastSenderTitle != "" {
+			t.Fatalf("unknown PN = %+v", got)
+		}
+	})
+
+	t.Run("LID known and unknown", func(t *testing.T) {
+		got, err := s.GetChat(ctx, lidSess)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Title != "Gizli numara" || got.Subtitle != "Numara gizli" || got.Phone != "" || got.Total != 1 || got.Ghost != 1 {
+			t.Fatalf("active LID = %+v", got)
+		}
+
+		const unknownLID = "777888@lid"
+		got, err = s.GetChat(ctx, unknownLID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ID != unknownLID || got.Title != "Gizli numara" || got.Subtitle != "Numara gizli" || got.Total != 0 {
+			t.Fatalf("unknown LID = %+v", got)
+		}
+	})
+
+	t.Run("self account is returned", func(t *testing.T) {
+		got, err := s.GetChat(ctx, pnSelf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ID != pnSelf || got.Title != "Ben" || !got.IsSaved || got.Total != 0 {
+			t.Fatalf("self = %+v", got)
+		}
+	})
+
+	t.Run("known and unknown group", func(t *testing.T) {
+		got, err := s.GetChat(ctx, grpA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.IsGroup || got.Title != "Aile" || got.Subtitle != "12 üye" || got.MemberCount != 12 ||
+			got.Total != 3 || got.Ghost != 2 || got.Audio != 1 || got.Mode != model.ModeAll ||
+			got.LastSenderTitle != "Ali Veli" || got.LastState != model.SessionComposing {
+			t.Fatalf("group = %+v", got)
+		}
+
+		const unknownGrp = "120363999888@g.us"
+		got, err = s.GetChat(ctx, unknownGrp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.IsGroup || got.Title != "Grup" || got.Subtitle != "Grup" || got.Total != 0 || got.LastSenderTitle != "" {
+			t.Fatalf("unknown group = %+v", got)
+		}
+	})
+
+	t.Run("invalid ids", func(t *testing.T) {
+		for _, bad := range []string{
+			"",
+			"   ",
+			"bogus",
+			"905321000001",
+			"@s.whatsapp.net",
+			"123@",
+			":1@s.whatsapp.net",
+			"123@unknown.org",
+			"status@broadcast",
+			" 905321000001@s.whatsapp.net",
+			"a@b@s.whatsapp.net",
+		} {
+			if _, err := s.GetChat(ctx, bad); !errors.Is(err, ErrInvalidInput) {
+				t.Errorf("GetChat(%q) err = %v, want ErrInvalidInput", bad, err)
+			}
+		}
+	})
 }

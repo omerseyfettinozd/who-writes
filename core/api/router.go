@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/omerseyfettinozd/who-writes/core/model"
+	"github.com/omerseyfettinozd/who-writes/core/store"
 )
 
 // Router dispatches JSON-RPC 2.0 requests to a Backend.
@@ -294,6 +295,20 @@ func (r *Router) dispatch(ctx context.Context, method string, rawParams json.Raw
 			res.Items = make([]ChatSummary, 0)
 		}
 		return res, nil
+
+	case "chats.get":
+		var p ChatsGetParams
+		if err := decodeParams(rawParams, &p, true); err != nil {
+			return nil, err
+		}
+		if !store.IsValidChatID(p.ID) {
+			return nil, NewError(CodeInvalidParams, "invalid chat id")
+		}
+		sum, err := r.b.ChatsGet(ctx, p.ID)
+		if err != nil {
+			return nil, mapError(err)
+		}
+		return sum, nil
 
 	case "groups.pulse":
 		var p GroupsPulseParams

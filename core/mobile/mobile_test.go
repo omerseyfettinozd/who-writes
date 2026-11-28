@@ -164,6 +164,10 @@ func (f *fakeService) ChatsList(context.Context, api.ChatsListParams) (api.Chats
 	return api.ChatsListResult{}, nil
 }
 
+func (f *fakeService) ChatsGet(context.Context, string) (api.ChatSummary, error) {
+	return api.ChatSummary{}, nil
+}
+
 func (f *fakeService) GroupsPulse(context.Context, string) (api.GroupPulse, error) {
 	return api.GroupPulse{}, nil
 }

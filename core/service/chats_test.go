@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -218,5 +220,72 @@ wait:
 	}
 	if c, _ := h.st.GetContact(ctx, cBare); c.PushName != "Bare Kişi" {
 		t.Fatalf("push name overwritten: %+v", c)
+	}
+}
+
+func TestChatsGetService(t *testing.T) {
+	h := chatsHarness(t)
+	ctx := context.Background()
+
+	// Saved contact.
+	got, err := h.svc.ChatsGet(ctx, cAli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != cAli || got.Title != "Ali Veli" || !got.IsSaved || got.Total != 2 || got.Ghost != 2 ||
+		got.Mode != model.ModeLog || !got.VIP {
+		t.Fatalf("saved contact = %+v", got)
+	}
+
+	// Unsaved with pushName.
+	got, err = h.svc.ChatsGet(ctx, cPush)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "~ Zeki" || got.Subtitle != "+90 532 100 00 03 · Rehberde kayıtlı değil" ||
+		got.IsSaved || got.Total != 1 || got.Sent != 1 {
+		t.Fatalf("unsaved+push = %+v", got)
+	}
+
+	// Unknown phone number (not in contacts or sessions).
+	const unknownPN = "905329998877@s.whatsapp.net"
+	got, err = h.svc.ChatsGet(ctx, unknownPN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != unknownPN || got.Title != "+90 532 999 88 77" || got.Subtitle != "Rehberde kayıtlı değil" ||
+		got.Total != 0 || got.LastActivityAt != nil {
+		t.Fatalf("unknown PN = %+v", got)
+	}
+
+	// Group.
+	got, err = h.svc.ChatsGet(ctx, cGrp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.IsGroup || got.Title != "Aile" || got.Subtitle != "7 üye" || got.Total != 2 || got.LastSenderTitle != "~ Zeki" {
+		t.Fatalf("group = %+v", got)
+	}
+
+	// Own account ID is returned (unlike ChatsList which hides self).
+	got, err = h.svc.ChatsGet(ctx, cSelf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != cSelf || got.Title != "Ben" {
+		t.Fatalf("self = %+v", got)
+	}
+
+	// Invalid ID surfaces ErrInvalidInput and maps to -32602 through Router.
+	if _, err := h.svc.ChatsGet(ctx, "invalid"); !errors.Is(err, store.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput, got %v", err)
+	}
+	router := api.NewRouter(h.svc, nil)
+	rawResp := router.Handle(ctx, []byte(`{"jsonrpc":"2.0","id":1,"method":"chats.get","params":{"id":"invalid"}}`))
+	var resp struct {
+		Error *api.RPCError `json:"error"`
+	}
+	if err := json.Unmarshal(rawResp, &resp); err != nil || resp.Error == nil || resp.Error.Code != api.CodeInvalidParams {
+		t.Fatalf("invalid id rpc resp = %s (err=%v)", rawResp, err)
 	}
 }

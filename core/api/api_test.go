@@ -36,6 +36,7 @@ type fakeBackend struct {
 	contactsListFn      func(ctx context.Context, p ContactsListParams) ([]model.Contact, error)
 	groupParticipantsFn func(ctx context.Context, groupID string) ([]model.Contact, error)
 	chatsListFn         func(ctx context.Context, p ChatsListParams) (ChatsListResult, error)
+	chatsGetFn          func(ctx context.Context, id string) (ChatSummary, error)
 	groupsPulseFn       func(ctx context.Context, groupID string) (GroupPulse, error)
 	rulesListFn         func(ctx context.Context) ([]model.Rule, error)
 	rulesSetFn          func(ctx context.Context, r model.Rule) (model.Rule, error)
@@ -142,6 +143,14 @@ func (f *fakeBackend) ChatsList(ctx context.Context, p ChatsListParams) (ChatsLi
 		return f.chatsListFn(ctx, p)
 	}
 	return ChatsListResult{}, nil
+}
+
+func (f *fakeBackend) ChatsGet(ctx context.Context, id string) (ChatSummary, error) {
+	f.record("chats.get")
+	if f.chatsGetFn != nil {
+		return f.chatsGetFn(ctx, id)
+	}
+	return ChatSummary{ID: id}, nil
 }
 
 func (f *fakeBackend) GroupsPulse(ctx context.Context, groupID string) (GroupPulse, error) {
