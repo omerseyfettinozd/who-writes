@@ -1,25 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive icon foreground (Sütlü Kahve): Kahve bubble, 2 Kahve + 1 Tarcin dot inside 66dp safe zone. -->
+<!-- Who Writes adaptive icon foreground (Sütlü Kahve): coffee bubble, two cream typing dots,
+     dashed cinnamon ring = the message that was typed and deleted. Source: packaging/icons/who-writes.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group android:scaleX="0.62" android:scaleY="0.62" android:pivotX="54" android:pivotY="58">
-        <path
-            android:strokeColor="#FF6F4326"
-            android:strokeWidth="5"
-            android:strokeLineJoin="round"
-            android:fillColor="#00000000"
-            android:pathData="M28,32 L80,32 A12,12 0,0 1,92 44 L92,66 A12,12 0,0 1,80 78 L46,78 L30,90 L34,78 L28,78 A12,12 0,0 1,16 66 L16,44 A12,12 0,0 1,28 32 Z" />
-        <path
-            android:fillColor="#FF6F4326"
-            android:pathData="M31,55a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
-        <path
-            android:fillColor="#FF6F4326"
-            android:pathData="M49,55a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
-        <path
-            android:fillColor="#FFA8401A"
-            android:pathData="M67,55a5,5 0,1 0,10 0a5,5 0,1 0,-10 0z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.92" android:scaleY="0.92">
+        <path android:pathData="M33,29h42a12,12 0 0,1 12,12v19a12,12 0 0,1 -12,12H48l-13,10.5c-1.3,1 -3,0 -2.7,-1.6L34,72h-1a12,12 0 0,1 -12,-12V41a12,12 0 0,1 12,-12z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="28" android:endX="0" android:endY="82"
+                    android:startColor="#FF7A4B2C" android:endColor="#FF5E3820"/>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FFFFF6EC" android:pathData="M32.7,50.5a5.6,5.6 0 1,0 11.2,0a5.6,5.6 0 1,0 -11.2,0z M48.4,50.5a5.6,5.6 0 1,0 11.2,0a5.6,5.6 0 1,0 -11.2,0z"/>
+        <path android:strokeColor="#FFE9B48F" android:strokeWidth="2" android:strokeLineCap="round" android:fillColor="#00000000"
+            android:pathData="M69.70,45.80 A4.7,4.7 0 0,1 72.59,46.80 M73.77,48.15 A4.7,4.7 0 0,1 74.35,51.15 M73.77,52.85 A4.7,4.7 0 0,1 71.46,54.86 M69.70,55.20 A4.7,4.7 0 0,1 66.81,54.20 M65.63,52.85 A4.7,4.7 0 0,1 65.05,49.85 M65.63,48.15 A4.7,4.7 0 0,1 67.94,46.14"/>
     </group>
 </vector>
