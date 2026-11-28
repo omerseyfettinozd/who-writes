@@ -176,7 +176,8 @@ func TestPushNameHandlerPersistsAndNotifies(t *testing.T) {
 	// A burst of distinct push names must coalesce into one contacts.changed.
 	h.wa.handlers.OnPushName(cBare, "Bare")
 	h.wa.handlers.OnPushName(cBare, "Bare Kişi")
-	deadline := time.After(pushNameEventDelay + 3*time.Second)
+	h.clk.Advance(pushNameEventDelay)
+	deadline := time.After(2 * time.Second)
 wait:
 	for {
 		select {
@@ -201,12 +202,13 @@ wait:
 		if ev.Method == api.EventContactsChanged {
 			t.Fatal("push-name burst was not coalesced into a single event")
 		}
-	case <-time.After(pushNameEventDelay + 500*time.Millisecond):
+	case <-time.After(150 * time.Millisecond):
 	}
 
 	// Meaningless or unchanged names write nothing and publish nothing.
 	h.wa.handlers.OnPushName(cBare, ".")
 	h.wa.handlers.OnPushName(cBare, "Bare Kişi")
+	h.clk.Advance(pushNameEventDelay)
 	select {
 	case ev := <-h.evCh:
 		if ev.Method == api.EventContactsChanged {
