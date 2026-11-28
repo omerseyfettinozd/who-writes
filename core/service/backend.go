@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/omerseyfettinozd/who-writes/core/api"
@@ -206,12 +208,53 @@ func (s *Service) GroupParticipants(ctx context.Context, groupID string) ([]mode
 	return participants, nil
 }
 
-// selfIDs returns the own account identities (PN JID) to hide from lists.
+// selfIDs returns the own account identities (PN JIDs) to hide from lists and exports.
 func (s *Service) selfIDs() []string {
-	if me := s.wa.Status().Me; me != nil && me.JID != "" {
-		return []string{me.JID}
+	me := s.wa.Status().Me
+	if me == nil {
+		return nil
 	}
-	return nil
+	var ids []string
+	if me.JID != "" {
+		ids = append(ids, me.JID)
+		if digits := model.PhoneDigits(me.JID); digits != "" {
+			pn := digits + "@s.whatsapp.net"
+			if pn != me.JID {
+				ids = append(ids, pn)
+			}
+		}
+	}
+	if phone := strings.TrimSpace(me.Phone); phone != "" {
+		pn := phone + "@s.whatsapp.net"
+		if !slices.Contains(ids, pn) {
+			ids = append(ids, pn)
+		}
+	}
+	return ids
+}
+
+func (s *Service) selfIdentityFilter(ctx context.Context) (func(string) bool, error) {
+	me := s.wa.Status().Me
+	if me == nil {
+		return func(string) bool { return false }, nil
+	}
+	selfPhone := strings.TrimSpace(me.Phone)
+	if selfPhone == "" && me.JID != "" {
+		selfPhone = model.PhoneDigits(me.JID)
+	}
+	excluded, err := s.store.ExpandIdentities(ctx, s.selfIDs())
+	if err != nil {
+		return nil, fmt.Errorf("service: expand self identities: %w", err)
+	}
+	return func(id string) bool {
+		if id == "" {
+			return false
+		}
+		if _, ok := excluded[id]; ok {
+			return true
+		}
+		return selfPhone != "" && model.PhoneDigits(id) == selfPhone
+	}, nil
 }
 
 // ChatsList implements api.Backend (docs/ARCHITECTURE.md §9.4).
@@ -377,13 +420,19 @@ func (s *Service) NotifyTest(_ context.Context, kind string) error {
 	return nil
 }
 
+type exportContactSummary struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	IsGroup bool   `json:"isGroup"`
+}
+
 type exportPayload struct {
-	ExportedAt int64            `json:"exportedAt"`
-	Version    string           `json:"version,omitempty"`
-	Sessions   []api.SessionDTO `json:"sessions"`
-	Contacts   []model.Contact  `json:"contacts"`
-	Rules      []model.Rule     `json:"rules"`
-	Settings   model.Settings   `json:"settings"`
+	ExportedAt int64                  `json:"exportedAt"`
+	Version    string                 `json:"version,omitempty"`
+	Sessions   []api.SessionDTO       `json:"sessions"`
+	Contacts   []exportContactSummary `json:"contacts"`
+	Rules      []model.Rule           `json:"rules"`
+	Settings   model.Settings         `json:"settings"`
 }
 
 // DataExport implements api.Backend.
@@ -392,18 +441,20 @@ func (s *Service) DataExport(ctx context.Context, format string) (api.DataExport
 		return api.DataExportResult{}, api.NewError(api.CodeInvalidParams, fmt.Sprintf("invalid export format %q", format))
 	}
 
-	sessions, err := s.loadAllSessions(ctx)
+	isSelf, err := s.selfIdentityFilter(ctx)
 	if err != nil {
 		return api.DataExportResult{}, err
 	}
 
+	sessions, err := s.loadAllSessions(ctx)
+	if err != nil {
+		return api.DataExportResult{}, err
+	}
+	sessions = filterSessionsExcluding(sessions, isSelf)
+
 	var data []byte
 	switch format {
 	case "json":
-		contacts, err := s.store.ListContacts(ctx, store.ContactQuery{Kind: "all"})
-		if err != nil {
-			return api.DataExportResult{}, fmt.Errorf("service: export contacts: %w", err)
-		}
 		ruleList, err := s.store.ListRules(ctx)
 		if err != nil {
 			return api.DataExportResult{}, fmt.Errorf("service: export rules: %w", err)
@@ -416,8 +467,8 @@ func (s *Service) DataExport(ctx context.Context, format string) (api.DataExport
 			ExportedAt: s.clock.Now().UnixMilli(),
 			Version:    s.opts.Version,
 			Sessions:   sessions,
-			Contacts:   contacts,
-			Rules:      ruleList,
+			Contacts:   buildExportContacts(sessions),
+			Rules:      filterRulesExcluding(ruleList, isSelf),
 			Settings:   settings,
 		}
 		data, err = json.MarshalIndent(payload, "", "  ")
@@ -449,6 +500,75 @@ func (s *Service) DataExport(ctx context.Context, format string) (api.DataExport
 		return api.DataExportResult{}, fmt.Errorf("service: write export file: %w", err)
 	}
 	return api.DataExportResult{Path: filePath}, nil
+}
+
+func filterSessionsExcluding(sessions []api.SessionDTO, exclude func(string) bool) []api.SessionDTO {
+	if exclude == nil {
+		return sessions
+	}
+	out := make([]api.SessionDTO, 0, len(sessions))
+	for _, sess := range sessions {
+		if exclude(sess.ChatID) || exclude(sess.SenderID) {
+			continue
+		}
+		out = append(out, sess)
+	}
+	return out
+}
+
+func filterRulesExcluding(ruleList []model.Rule, exclude func(string) bool) []model.Rule {
+	if exclude == nil {
+		return ruleList
+	}
+	out := make([]model.Rule, 0, len(ruleList))
+	for _, r := range ruleList {
+		if exclude(r.ContactID) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func buildExportContacts(sessions []api.SessionDTO) []exportContactSummary {
+	byID := make(map[string]exportContactSummary)
+	add := func(id, title string, isGroup bool) {
+		if id == "" {
+			return
+		}
+		if cur, ok := byID[id]; ok {
+			if cur.Title == "" && title != "" {
+				cur.Title = title
+				byID[id] = cur
+			}
+			return
+		}
+		byID[id] = exportContactSummary{
+			ID:      id,
+			Title:   title,
+			IsGroup: isGroup,
+		}
+	}
+	for _, sess := range sessions {
+		chatTitle := sess.ChatTitle
+		if chatTitle == "" {
+			chatTitle = sess.ChatName
+		}
+		senderTitle := sess.SenderTitle
+		if senderTitle == "" {
+			senderTitle = sess.SenderName
+		}
+		add(sess.ChatID, chatTitle, sess.IsGroup)
+		add(sess.SenderID, senderTitle, false)
+	}
+	out := make([]exportContactSummary, 0, len(byID))
+	for _, c := range byID {
+		out = append(out, c)
+	}
+	slices.SortFunc(out, func(a, b exportContactSummary) int {
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out
 }
 
 func (s *Service) loadAllSessions(ctx context.Context) ([]api.SessionDTO, error) {

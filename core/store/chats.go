@@ -49,7 +49,7 @@ func (s *Store) ListChats(ctx context.Context, q ChatsQuery) ([]model.ChatSummar
 		return nil, 0, fmt.Errorf("%w: unknown chat kind %q", ErrInvalidInput, q.Kind)
 	}
 
-	excluded, err := s.expandIdentities(ctx, q.ExcludeIDs)
+	excluded, err := s.ExpandIdentities(ctx, q.ExcludeIDs)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -388,9 +388,9 @@ func (s *Store) lookupContacts(ctx context.Context, ids []string) (map[string]ch
 	return out, nil
 }
 
-// expandIdentities returns ids plus every known alias (PN <-> LID through the
+// ExpandIdentities returns ids plus every known alias (PN <-> LID through the
 // contacts table and the lid_mappings cache) as a set.
-func (s *Store) expandIdentities(ctx context.Context, ids []string) (map[string]struct{}, error) {
+func (s *Store) ExpandIdentities(ctx context.Context, ids []string) (map[string]struct{}, error) {
 	set := make(map[string]struct{}, len(ids)*2)
 	for _, id := range ids {
 		if strings.TrimSpace(id) != "" {
@@ -472,7 +472,7 @@ func (s *Store) GroupPulse(ctx context.Context, groupID string, loc *time.Locati
 	}
 	out.Live = live
 
-	excluded, err := s.expandIdentities(ctx, excludeIDs)
+	excluded, err := s.ExpandIdentities(ctx, excludeIDs)
 	if err != nil {
 		return out, err
 	}
