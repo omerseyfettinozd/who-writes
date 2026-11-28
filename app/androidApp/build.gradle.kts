@@ -39,6 +39,17 @@ android {
         buildConfig = true
     }
 
+    // One APK per ABI keeps the download small (the Go core is ~20 MB per ABI);
+    // the universal APK is still produced for sideloading convenience.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
