@@ -418,4 +418,8 @@
     <string name="settings_reconnect">Yeniden bağlan</string>
     <string name="settings_reconnecting">Yeniden bağlanılıyor…</string>
     <string name="settings_custom_retention_note">Mevcut saklama süresi: %1$d gün</string>
+    <string name="settings_autostart_confirm_title">Otomatik başlatma açık mı?</string>
+    <string name="settings_autostart_confirm_message">Telefonun bu ayarın durumunu uygulamalara bildirmiyor. Who Writes için otomatik başlatmayı ve arka planda çalışmayı açtıysan onayla; bir daha hatırlatmayalım.</string>
+    <string name="settings_autostart_confirm_yes">Evet, açık</string>
+    <string name="settings_autostart_confirm_no">Henüz değil</string>
 </resources>

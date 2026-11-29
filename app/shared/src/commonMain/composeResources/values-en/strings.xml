@@ -419,4 +419,8 @@
     <string name="settings_reconnect">Reconnect</string>
     <string name="settings_reconnecting">Reconnecting…</string>
     <string name="settings_custom_retention_note">Current retention: %1$d days</string>
+    <string name="settings_autostart_confirm_title">Is auto-start on?</string>
+    <string name="settings_autostart_confirm_message">Your phone doesn't tell apps whether this is enabled. If you turned on auto-start and background running for Who Writes, confirm and we won't remind you again.</string>
+    <string name="settings_autostart_confirm_yes">Yes, it's on</string>
+    <string name="settings_autostart_confirm_no">Not yet</string>
 </resources>

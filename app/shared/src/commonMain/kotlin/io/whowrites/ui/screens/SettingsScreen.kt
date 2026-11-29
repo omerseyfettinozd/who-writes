@@ -36,7 +36,9 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -90,6 +92,10 @@ import io.whowrites.shared.resources.settings_export_short_csv
 import io.whowrites.shared.resources.settings_export_short_json
 import io.whowrites.shared.resources.settings_github
 import io.whowrites.shared.resources.settings_health_cell_autostart_android
+import io.whowrites.shared.resources.settings_autostart_confirm_no
+import io.whowrites.shared.resources.settings_autostart_confirm_yes
+import io.whowrites.shared.resources.settings_autostart_confirm_message
+import io.whowrites.shared.resources.settings_autostart_confirm_title
 import io.whowrites.shared.resources.settings_health_cell_autostart_off
 import io.whowrites.shared.resources.settings_health_cell_autostart_on
 import io.whowrites.shared.resources.settings_health_cell_battery_ok
@@ -215,6 +221,10 @@ fun SettingsScreen(
 ) {
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var autostartConfirmedState by remember {
+        mutableStateOf(platform.getPreference(PREF_AUTOSTART_CONFIRMED) == "1")
+    }
+    var askAutostartConfirm by remember { mutableStateOf(false) }
     var lastAppliedEnterToken by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(settingsEnterToken) {
         if (settingsEnterToken != lastAppliedEnterToken) {
@@ -363,6 +373,7 @@ fun SettingsScreen(
                     ),
                 )
             } else {
+                val autostartConfirmed = autostartConfirmedState
                 val permGranted = remember(resumeTick) { platform.hasNotificationPermission() != false }
                 val batteryOk = remember(resumeTick) { platform.isIgnoringBatteryOptimizations() != false }
                 listOf(
@@ -387,10 +398,18 @@ fun SettingsScreen(
                         healthy = permGranted,
                         onClick = if (permGranted) null else platform::requestNotificationPermission,
                     ),
+                    // OEMs (Honor/Huawei/Xiaomi…) never report the autostart switch to apps,
+                    // so the state is the user's own confirmation, asked once after visiting it.
                     HealthCellSpec(
-                        label = stringResource(Res.string.settings_health_cell_autostart_android),
-                        healthy = false,
-                        onClick = platform::openAutostartSettings,
+                        label = stringResource(
+                            if (autostartConfirmed) Res.string.settings_health_cell_autostart_on
+                            else Res.string.settings_health_cell_autostart_android,
+                        ),
+                        healthy = autostartConfirmed,
+                        onClick = {
+                            platform.openAutostartSettings()
+                            askAutostartConfirm = true
+                        },
                     ),
                 )
             }
@@ -821,6 +840,26 @@ fun SettingsScreen(
         }
     }
 
+    if (askAutostartConfirm) {
+        AlertDialog(
+            onDismissRequest = { askAutostartConfirm = false },
+            title = { Text(stringResource(Res.string.settings_autostart_confirm_title)) },
+            text = { Text(stringResource(Res.string.settings_autostart_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    platform.setPreference(PREF_AUTOSTART_CONFIRMED, "1")
+                    autostartConfirmedState = true
+                    askAutostartConfirm = false
+                }) { Text(stringResource(Res.string.settings_autostart_confirm_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askAutostartConfirm = false }) {
+                    Text(stringResource(Res.string.settings_autostart_confirm_no))
+                }
+            },
+        )
+    }
+
     if (showLogoutDialog) {
         ConfirmActionDialog(
             title = stringResource(Res.string.settings_logout_confirm_title),
@@ -987,3 +1026,5 @@ private fun ActionListRow(
         )
     }
 }
+
+private const val PREF_AUTOSTART_CONFIRMED = "android_autostart_confirmed"
