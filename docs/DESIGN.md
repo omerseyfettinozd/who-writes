@@ -240,7 +240,7 @@ Duraklatma hızlı erişim: Akış başlığındaki durum pill'ine dokununca alt
 - Sıralama: son etkinlik (yeni üstte). Etkinliği olmayanlar isme göre.
 - **Sohbet kartı (NR kalıbı, 14dp kart):**
   ```
-  [Avatar 44]  Çivii                          14:25
+  [Avatar 44]  Çiğdem                          14:25
                Son: Yazıp sildi · 5 sn                    (durum rengi)
                2 yazıp sildi · 1 gönderdi · 1 sesli  [ModePill]
   ```

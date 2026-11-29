@@ -11,7 +11,7 @@ import (
 
 const (
 	pnAli   = "905321000001@s.whatsapp.net" // saved "Ali Veli"
-	pnCivi  = "905321000002@s.whatsapp.net" // saved "Çivii"
+	pnCivi  = "905321000002@s.whatsapp.net" // saved "Çiğdem"
 	pnPush  = "905321000003@s.whatsapp.net" // unsaved, push "Zeki"
 	pnBare  = "905321000004@s.whatsapp.net" // unsaved, no push, no sessions
 	pnDot   = "905321000005@s.whatsapp.net" // unsaved, meaningless push "." (has sessions)
@@ -43,7 +43,7 @@ func seedChats(t *testing.T) *Store {
 	s, _ := openTestStore(t)
 	if err := s.UpsertContacts(ctx, []model.Contact{
 		{ID: pnAli, Name: "Ali Veli"},
-		{ID: pnCivi, Name: "Çivii", PushName: "civi"},
+		{ID: pnCivi, Name: "Çiğdem", PushName: "cigdem"},
 		{ID: pnPush, PushName: "Zeki"},
 		{ID: pnBare},
 		{ID: pnDot, PushName: "."},
@@ -64,7 +64,7 @@ func seedChats(t *testing.T) *Store {
 	seedSession(t, s, "d4", pnPush, pnPush, false, model.SessionSent, "", m(2), 1000)
 	seedSession(t, s, "d5", pnDot, pnDot, false, model.SessionAbandoned, "", m(3), 1000)
 	seedSession(t, s, "d6", lidSess, lidSess, false, model.SessionAbandoned, "", m(4), 1000)
-	// Groups: Aile (Ali x2 incl. one live, Zeki x1), İş Ekibi (Çivii x1)
+	// Groups: Aile (Ali x2 incl. one live, Zeki x1), İş Ekibi (Çiğdem x1)
 	seedSession(t, s, "g1", grpA, pnAli, true, model.SessionAbandoned, "", m(10), 2500)
 	seedSession(t, s, "g2", grpA, pnPush, true, model.SessionAbandoned, model.MediaAudio, m(12), 2500)
 	seedSession(t, s, "g3", grpB, pnCivi, true, model.SessionSent, "", m(7), 2500)
@@ -121,7 +121,7 @@ func TestListChatsContactsActiveAndAll(t *testing.T) {
 		{
 			name: "activeOnly sorted by last activity desc",
 			q:    ChatsQuery{Kind: "contact", ActiveOnly: true, ExcludeIDs: self},
-			// DM sessions only: Çivii m9 (d3), Ali m5 (d2), LID m4 (d6), dot m3 (d5), Zeki m2 (d4)
+			// DM sessions only: Çiğdem m9 (d3), Ali m5 (d2), LID m4 (d6), dot m3 (d5), Zeki m2 (d4)
 			wantIDs:    []string{pnCivi, pnAli, lidSess, pnDot, pnPush},
 			wantTotal:  5,
 			wantAbsent: []string{pnBare, lidNone, pnSelf},
@@ -216,7 +216,7 @@ func TestListChatsFieldsAndTitles(t *testing.T) {
 	}
 
 	civi := by[pnCivi]
-	if civi.PushName != "civi" || civi.Title != "Çivii" || civi.LastTypedMs == nil || *civi.LastTypedMs != 2000 || civi.LastState != model.SessionAbandoned {
+	if civi.PushName != "cigdem" || civi.Title != "Çiğdem" || civi.LastTypedMs == nil || *civi.LastTypedMs != 2000 || civi.LastState != model.SessionAbandoned {
 		t.Fatalf("civi = %+v", civi)
 	}
 	if civi.Mode != "" || civi.VIP {
@@ -326,7 +326,7 @@ func TestListChatsQuery(t *testing.T) {
 		want  []string
 	}{
 		{"saved name turkish fold", "contact", "civii", []string{pnCivi}},
-		{"saved name upper dotted", "contact", "ÇİVİİ", []string{pnCivi}},
+		{"saved name upper dotted", "contact", "ÇİĞDEM", []string{pnCivi}},
 		{"push name of saved contact", "contact", "CIVI", []string{pnCivi}},
 		{"push name unsaved", "contact", "zeki", []string{pnPush}},
 		{"phone digits", "contact", "905321000001", []string{pnAli}},
@@ -459,7 +459,7 @@ func TestGroupPulse(t *testing.T) {
 		t.Fatalf("live = %+v", p.Live)
 	}
 
-	// Leaders: ghost>0, desc, max 5: Ali (g1, g7 = 2), Zeki (g2 = 1), Çivii (g5 = 1).
+	// Leaders: ghost>0, desc, max 5: Ali (g1, g7 = 2), Zeki (g2 = 1), Çiğdem (g5 = 1).
 	if len(p.Leaders) != 3 || p.Leaders[0].ID != pnAli || p.Leaders[0].Ghost != 2 {
 		t.Fatalf("leaders = %+v", p.Leaders)
 	}

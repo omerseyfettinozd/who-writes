@@ -32,7 +32,7 @@ class ContactDetailViewModelTest {
 
     private val summary = ChatSummary(
         id = contactId,
-        title = "Çivii",
+        title = "Çiğdem",
         subtitle = "+90 555 111 22 33",
         phone = "905551112233",
         isSaved = true,
@@ -89,7 +89,7 @@ class ContactDetailViewModelTest {
         runCurrent()
 
         val state = vm.uiState.value
-        assertEquals("Çivii", state.chat?.title)
+        assertEquals("Çiğdem", state.chat?.title)
         assertNull(state.rule)
         assertEquals(RuleMode.ALL, state.effectiveMode)
         assertEquals(4, state.stats?.total)
@@ -134,7 +134,7 @@ class ContactDetailViewModelTest {
         runCurrent()
 
         val state = vm.uiState.value
-        assertEquals("Çivii", state.chat?.title)
+        assertEquals("Çiğdem", state.chat?.title)
         assertEquals("+90 555 111 22 33", state.chat?.subtitle)
         assertEquals("905551112233", state.chat?.phone)
         assertTrue(fake.calls.any { it.method == "chats.get" })
