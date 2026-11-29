@@ -1,3 +1,4 @@
+import java.util.Properties
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
@@ -5,6 +6,16 @@ plugins {
 
 kotlin {
     jvmToolchain(21)
+}
+
+// Release signing: the keystore and its passwords live OUTSIDE the repo.
+// Default location ~/.config/who-writes/keystore/keystore.properties, override with
+// WW_KEYSTORE_PROPERTIES. Without it, release builds fall back to the debug key (with a warning).
+val releaseKeystoreProps: Properties? = run {
+    val path = System.getenv("WW_KEYSTORE_PROPERTIES")
+        ?: "${System.getProperty("user.home")}/.config/who-writes/keystore/keystore.properties"
+    val f = file(path)
+    if (f.isFile) Properties().apply { f.inputStream().use { load(it) } } else null
 }
 
 android {
@@ -19,13 +30,32 @@ android {
         versionName = "2.1.0"
     }
 
+    signingConfigs {
+        if (releaseKeystoreProps != null) {
+            create("release") {
+                storeFile = file(releaseKeystoreProps.getProperty("storeFile"))
+                storePassword = releaseKeystoreProps.getProperty("storePassword")
+                keyAlias = releaseKeystoreProps.getProperty("keyAlias")
+                keyPassword = releaseKeystoreProps.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Unsigned unless a keystore is configured; debug-signed so it installs for testing.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystoreProps != null) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn("who-writes: release keystore not found; signing release with the DEBUG key")
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

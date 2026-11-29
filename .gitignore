@@ -10,3 +10,8 @@ core/bin/
 dist/
 *.db
 *.db-*
+
+# Signing material never goes into git
+*.jks
+*.keystore
+keystore.properties
