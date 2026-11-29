@@ -10,7 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
 import io.whowrites.App
+import io.whowrites.ui.theme.WhoWritesTheme
+import io.whowrites.app.service.Watchdog
 import io.whowrites.app.core.CoreHost
 import io.whowrites.app.service.CoreService
 
@@ -29,18 +32,23 @@ class MainActivity : ComponentActivity() {
 
         CoreHost.ensureStarted(this)
         CoreService.start(this)
+        Watchdog.schedule(this)
+        Watchdog.runOnce(this)
         if (savedInstanceState == null) {
             pendingDeepLink = deepLinkOf(intent)
         }
 
         setContent {
             val hooks = remember(this) { AndroidPlatformHooks(this) }
-            App(
-                client = CoreHost.uiClient,
-                platform = hooks,
-                pendingDeepLink = pendingDeepLink,
-                onDeepLinkConsumed = { pendingDeepLink = null },
-            )
+            Box {
+                App(
+                    client = CoreHost.uiClient,
+                    platform = hooks,
+                    pendingDeepLink = pendingDeepLink,
+                    onDeepLinkConsumed = { pendingDeepLink = null },
+                )
+                WhoWritesTheme { BackgroundGate(hooks) }
+            }
         }
     }
 

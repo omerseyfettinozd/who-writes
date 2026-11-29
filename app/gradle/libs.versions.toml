@@ -11,9 +11,11 @@ navigationCompose = "2.10.0"
 lifecycle = "2.11.0"
 androidxActivity = "1.13.0"
 androidxCore = "1.19.1"
+androidxWork = "2.12.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidxCore" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "androidxWork" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }

@@ -368,6 +368,13 @@ fun SettingsScreen(
                 listOf(
                     HealthCellSpec(
                         label = stringResource(
+                            if (batteryOk) Res.string.settings_health_cell_battery_ok else Res.string.settings_health_cell_battery_warn,
+                        ),
+                        healthy = batteryOk,
+                        onClick = if (batteryOk) null else platform::requestIgnoreBatteryOptimizations,
+                    ),
+                    HealthCellSpec(
+                        label = stringResource(
                             if (waConnected) Res.string.settings_health_cell_wa_ok else Res.string.settings_health_cell_wa_warn,
                         ),
                         healthy = waConnected,
@@ -381,13 +388,6 @@ fun SettingsScreen(
                         onClick = if (permGranted) null else platform::requestNotificationPermission,
                     ),
                     HealthCellSpec(
-                        label = stringResource(
-                            if (batteryOk) Res.string.settings_health_cell_battery_ok else Res.string.settings_health_cell_battery_warn,
-                        ),
-                        healthy = batteryOk,
-                        onClick = if (batteryOk) null else platform::requestIgnoreBatteryOptimizations,
-                    ),
-                    HealthCellSpec(
                         label = stringResource(Res.string.settings_health_cell_autostart_android),
                         healthy = false,
                         onClick = platform::openAutostartSettings,
@@ -398,7 +398,7 @@ fun SettingsScreen(
             val criticalHealthy = if (platform.isDesktop) {
                 waConnected && cells.getOrNull(1)?.healthy == true
             } else {
-                waConnected && cells.getOrNull(1)?.healthy == true && cells.getOrNull(2)?.healthy == true
+                waConnected && cells.getOrNull(0)?.healthy == true && cells.getOrNull(2)?.healthy == true
             }
 
             HealthStatusCard(

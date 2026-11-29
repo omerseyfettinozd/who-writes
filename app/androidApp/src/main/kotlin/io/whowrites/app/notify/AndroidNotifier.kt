@@ -28,6 +28,7 @@ class AndroidNotifier(private val context: Context) {
         const val CHANNEL_GHOST = "ghost"
         const val CHANNEL_HEALTH = "health"
         const val CHANNEL_SERVICE = "service"
+        const val CHANNEL_WATCHDOG = "watchdog"
         private const val NOTIFICATION_ID = 1
         const val ACCENT_COFFEE = 0xFF6F4326.toInt()
         private val TYPING_VIBRATION = longArrayOf(0, 60)
@@ -75,6 +76,11 @@ class AndroidNotifier(private val context: Context) {
                     context.getString(R.string.channel_health),
                     NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply { description = context.getString(R.string.channel_health_desc) },
+                NotificationChannel(
+                    CHANNEL_WATCHDOG,
+                    context.getString(R.string.channel_watchdog),
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply { description = context.getString(R.string.channel_watchdog_desc) },
                 NotificationChannel(
                     CHANNEL_SERVICE,
                     context.getString(R.string.channel_service),

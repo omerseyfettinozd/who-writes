@@ -15,4 +15,15 @@
     <string name="service_text_listening">Listening</string>
     <string name="service_text_not_connected">Not connected to WhatsApp</string>
     <string name="service_text_summary">Today %1$d · Gave up %2$d</string>
+    <string name="channel_watchdog">Stopped alert</string>
+    <string name="channel_watchdog_desc">Warns when the background listener stops</string>
+    <string name="stopped_title">Who Writes stopped</string>
+    <string name="stopped_text">Tap to open</string>
+    <string name="battery_gate_title">One permission for nonstop listening</string>
+    <string name="battery_gate_body">Your phone may close background apps to save battery. Who Writes needs to be exempt from battery optimization so it never misses who is typing.</string>
+    <string name="battery_gate_button">Allow</string>
+    <string name="autostart_gate_title">Turn on auto-start</string>
+    <string name="autostart_gate_body">On Honor and Huawei phones, enable \"Auto-launch\" and \"Run in background\" so the app can restart itself after being closed.</string>
+    <string name="autostart_gate_button">Open settings</string>
+    <string name="autostart_gate_skip">Later</string>
 </resources>

@@ -68,6 +68,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -244,10 +245,7 @@ fun App(
             else -> Routes.FEED
         }
     }
-    val initialStartDestination = remember { initialTopTab }
-
-    var savedTopRoute by rememberSaveable { mutableStateOf(initialTopTab) }
-    var savedDetailChatId by rememberSaveable { mutableStateOf(initialDeepLinkId) }
+    var initialTabApplied by rememberSaveable { mutableStateOf(false) }
     var savedDetailFromGroup by rememberSaveable { mutableStateOf(false) }
     var settingsEnterToken by rememberSaveable { mutableIntStateOf(0) }
     var initialDeepLinkHandled by rememberSaveable { mutableStateOf(false) }
@@ -269,40 +267,22 @@ fun App(
     fun navigateTopTab(tab: AppTab) {
         feedViewModel.dismissOverlays()
         appViewModel.selectTab(tab)
-        savedTopRoute = tab.route
-        savedDetailChatId = null
         savedDetailFromGroup = false
         if (tab == AppTab.SETTINGS) {
             settingsEnterToken++
         }
-        when (
-            val plan = planTopTabNavigation(
-                target = tab,
-                currentRoute = currentRoute,
-                startDestination = initialStartDestination,
-                contactDetailRoute = Routes.CONTACT_DETAIL,
-            )
-        ) {
-            TabNavPlan.Stay -> Unit
-            TabNavPlan.PopToChats -> {
-                if (!navController.popBackStack(Routes.CHATS, inclusive = false)) {
-                    navController.navigate(tab.route) {
-                        popUpTo(initialStartDestination) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                }
-            }
-            is TabNavPlan.Navigate -> {
-                navController.navigate(plan.route) {
-                    popUpTo(plan.popUpToRoute) {
-                        saveState = plan.saveState
-                    }
-                    launchSingleTop = plan.launchSingleTop
-                    restoreState = plan.restoreState
-                }
+        val plan = planTopTabNavigation(
+            target = tab,
+            currentRoute = navController.currentDestination?.route,
+            routeBelowDetail = navController.previousBackStackEntry?.destination?.route,
+            contactDetailRoute = Routes.CONTACT_DETAIL,
+        )
+        if (plan.popDetailFirst) navController.popBackStack()
+        if (plan.navigate) {
+            navController.navigate(tab.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
             }
         }
     }
@@ -332,10 +312,17 @@ fun App(
         }
     }
 
+    LaunchedEffect(currentRoute, appState.inOnboarding) {
+        if (initialTabApplied || appState.inOnboarding || currentRoute == null) return@LaunchedEffect
+        if (currentRoute == Routes.ONBOARDING) return@LaunchedEffect
+        initialTabApplied = true
+        val tab = AppTab.fromRoute(initialTopTab)
+        if (tab != null && tab != AppTab.FEED && initialDeepLinkId == null) navigateTopTab(tab)
+    }
+
     LaunchedEffect(initialDeepLinkId, appState.inOnboarding) {
         if (initialDeepLinkId != null && !initialDeepLinkHandled && !appState.inOnboarding) {
             initialDeepLinkHandled = true
-            savedDetailChatId = initialDeepLinkId
             loadChat(initialDeepLinkId)
             navController.navigate(Routes.contactDetail(initialDeepLinkId)) {
                 launchSingleTop = true
@@ -347,7 +334,6 @@ fun App(
         if (pendingDeepLink.isNullOrBlank() || appState.inOnboarding) return@LaunchedEffect
         val contactId = parseDeepLinkContactId(pendingDeepLink)
         if (contactId != null) {
-            savedDetailChatId = contactId
             loadChat(contactId)
             navController.navigate(Routes.contactDetail(contactId)) {
                 launchSingleTop = true
@@ -402,7 +388,6 @@ fun App(
                                     true
                                 }
                                 currentRoute == Routes.CHATS && chatsState.selectedChatId != null -> {
-                                    savedDetailChatId = null
                                     chatsViewModel.selectChat(null)
                                     true
                                 }
@@ -425,60 +410,10 @@ fun App(
                 val showNavigation = !appState.inOnboarding && currentRoute != Routes.ONBOARDING
                 val hideBottomBarInDetail = currentRoute == Routes.CONTACT_DETAIL
 
-                var restorationChecked by remember { mutableStateOf(false) }
-                LaunchedEffect(restorationChecked, appState.inOnboarding, currentRoute) {
-                    if (restorationChecked || appState.inOnboarding || currentRoute == null) return@LaunchedEffect
-                    restorationChecked = true
-                    if (pendingDeepLink.isNullOrBlank() && initialDeepLinkId == null) {
-                        if (currentRoute == Routes.FEED && savedTopRoute != Routes.FEED) {
-                            AppTab.fromRoute(savedTopRoute)?.let(appViewModel::selectTab)
-                            navController.navigate(savedTopRoute) {
-                                popUpTo(initialStartDestination) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        } else {
-                            appViewModel.syncTabForRoute(currentRoute)
-                        }
-                        val detailId = savedDetailChatId
-                        if (!detailId.isNullOrBlank()) {
-                            if (isDualPane) {
-                                chatsViewModel.selectChat(detailId)
-                                loadChat(detailId, openedFromGroup = savedDetailFromGroup)
-                            } else if (currentRoute != Routes.CONTACT_DETAIL) {
-                                loadChat(detailId, openedFromGroup = savedDetailFromGroup)
-                                navController.navigate(Routes.contactDetail(detailId)) {
-                                    launchSingleTop = true
-                                }
-                            }
-                        }
-                    }
-                }
-
-                LaunchedEffect(currentRoute, currentDetailRawId, isDualPane) {
-                    if (!restorationChecked) return@LaunchedEffect
-                    when (currentRoute) {
-                        Routes.FEED, Routes.SETTINGS -> {
-                            savedTopRoute = currentRoute
-                            savedDetailChatId = null
-                            appViewModel.syncTabForRoute(currentRoute)
-                        }
-                        Routes.CHATS -> {
-                            savedTopRoute = Routes.CHATS
-                            if (!isDualPane) savedDetailChatId = null
-                            appViewModel.syncTabForRoute(Routes.CHATS)
-                        }
-                        Routes.CONTACT_DETAIL -> {
-                            savedTopRoute = Routes.CHATS
-                            appViewModel.syncTabForRoute(Routes.CHATS)
-                            val decoded = currentDetailRawId?.let(::decodeRouteParam)
-                            if (!decoded.isNullOrBlank()) {
-                                savedDetailChatId = decoded
-                            }
-                        }
-                    }
+                LaunchedEffect(currentRoute) {
+                    appViewModel.syncTabForRoute(
+                        if (currentRoute == Routes.CONTACT_DETAIL) Routes.CHATS else currentRoute,
+                    )
                 }
 
                 val openChat: (String, ChatSummary?, Boolean) -> Unit = { id, summary, openedFromGroup ->
@@ -487,10 +422,8 @@ fun App(
                     loadChat(id, summary, openedFromGroup = openedFromGroup)
                     if (isDualPane) {
                         navigateTopTab(AppTab.CHATS)
-                        savedDetailChatId = id
                         savedDetailFromGroup = openedFromGroup
                     } else {
-                        savedDetailChatId = id
                         savedDetailFromGroup = openedFromGroup
                         appViewModel.selectTab(AppTab.CHATS)
                         navController.navigate(Routes.contactDetail(id))
@@ -569,7 +502,7 @@ fun App(
                         ) {
                             NavHost(
                                 navController = navController,
-                                startDestination = initialStartDestination,
+                                startDestination = Routes.FEED,
                                 enterTransition = { fadeIn(animationSpec = tween(180)) },
                                 exitTransition = { fadeOut(animationSpec = tween(180)) },
                                 popEnterTransition = { fadeIn(animationSpec = tween(180)) },

@@ -33,35 +33,20 @@ enum class AppTab(val route: String) {
     }
 }
 
-sealed interface TabNavPlan {
-    data object Stay : TabNavPlan
-    data object PopToChats : TabNavPlan
-    data class Navigate(
-        val route: String,
-        val popUpToRoute: String,
-        val saveState: Boolean = true,
-        val launchSingleTop: Boolean = true,
-        val restoreState: Boolean = true,
-    ) : TabNavPlan
-}
+/** Üst düzey sekme geçişi planı: gerekirse önce detay ekranı kapatılır, sonra hedef sekmeye gidilir. */
+data class TabNavPlan(val popDetailFirst: Boolean, val navigate: Boolean)
 
 fun planTopTabNavigation(
     target: AppTab,
     currentRoute: String?,
-    startDestination: String = AppTab.FEED.route,
+    routeBelowDetail: String? = null,
     contactDetailRoute: String = "contact/{id}",
 ): TabNavPlan {
-    if (currentRoute == target.route) return TabNavPlan.Stay
-    if (currentRoute == contactDetailRoute && target == AppTab.CHATS) {
-        return TabNavPlan.PopToChats
+    if (currentRoute == contactDetailRoute) {
+        // Detay yığında bir kez çıkarılır; altındaki ekran zaten hedef sekmeyse iş biter.
+        return TabNavPlan(popDetailFirst = true, navigate = routeBelowDetail != target.route)
     }
-    return TabNavPlan.Navigate(
-        route = target.route,
-        popUpToRoute = startDestination,
-        saveState = true,
-        launchSingleTop = true,
-        restoreState = true,
-    )
+    return TabNavPlan(popDetailFirst = false, navigate = currentRoute != target.route)
 }
 
 data class AppUiState(

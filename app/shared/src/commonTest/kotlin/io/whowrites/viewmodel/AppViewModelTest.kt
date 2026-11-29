@@ -80,33 +80,26 @@ class AppViewModelTest {
         assertTrue(appVm.uiState.value.dismissOverlaysToken > beforeToken)
 
         // Verify navigation plans across routes
+        val c = "contact/{id}"
+        // Her sekmeden her sekmeye geçiş her zaman navigate eder (Sohbetler dahil).
+        for (from in AppTab.entries) for (to in AppTab.entries) {
+            assertEquals(
+                TabNavPlan(popDetailFirst = false, navigate = from != to),
+                planTopTabNavigation(target = to, currentRoute = from.route),
+            )
+        }
+        // Detaydan: önce detay kapanır; altı hedef sekmeyse ek gezinme yok.
         assertEquals(
-            TabNavPlan.Navigate(
-                route = AppTab.CHATS.route,
-                popUpToRoute = AppTab.FEED.route,
-                saveState = true,
-                launchSingleTop = true,
-                restoreState = true,
-            ),
-            planTopTabNavigation(target = AppTab.CHATS, currentRoute = AppTab.FEED.route),
+            TabNavPlan(popDetailFirst = true, navigate = false),
+            planTopTabNavigation(AppTab.CHATS, c, routeBelowDetail = AppTab.CHATS.route, contactDetailRoute = c),
         )
         assertEquals(
-            TabNavPlan.PopToChats,
-            planTopTabNavigation(target = AppTab.CHATS, currentRoute = "contact/{id}"),
+            TabNavPlan(popDetailFirst = true, navigate = true),
+            planTopTabNavigation(AppTab.CHATS, c, routeBelowDetail = AppTab.FEED.route, contactDetailRoute = c),
         )
         assertEquals(
-            TabNavPlan.Navigate(
-                route = AppTab.FEED.route,
-                popUpToRoute = AppTab.FEED.route,
-                saveState = true,
-                launchSingleTop = true,
-                restoreState = true,
-            ),
-            planTopTabNavigation(target = AppTab.FEED, currentRoute = AppTab.CHATS.route),
-        )
-        assertEquals(
-            TabNavPlan.Stay,
-            planTopTabNavigation(target = AppTab.CHATS, currentRoute = AppTab.CHATS.route),
+            TabNavPlan(popDetailFirst = true, navigate = true),
+            planTopTabNavigation(AppTab.SETTINGS, c, routeBelowDetail = AppTab.CHATS.route, contactDetailRoute = c),
         )
 
         // Route sync (e.g. system back button returning to Feed)

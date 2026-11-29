@@ -16,4 +16,15 @@
     <string name="service_text_listening">Dinliyor</string>
     <string name="service_text_not_connected">WhatsApp\'a bağlı değil</string>
     <string name="service_text_summary">Bugün %1$d · Yazıp silen %2$d</string>
+    <string name="channel_watchdog">Durdu uyarısı</string>
+    <string name="channel_watchdog_desc">Arka plan dinleyici durduğunda uyarır</string>
+    <string name="stopped_title">Who Writes durdu</string>
+    <string name="stopped_text">Açmak için dokun</string>
+    <string name="battery_gate_title">Kesintisiz dinleme için bir izin</string>
+    <string name="battery_gate_body">Telefon pil tasarrufu için arka plandaki uygulamaları kapatabilir. Who Writes\'ın yazanları kaçırmaması için pil optimizasyonundan muaf olması gerekir.</string>
+    <string name="battery_gate_button">İzin ver</string>
+    <string name="autostart_gate_title">Otomatik başlatmayı aç</string>
+    <string name="autostart_gate_body">Honor ve Huawei telefonlarda uygulama kapandığında kendini yeniden başlatabilmesi için \"Otomatik başlat\" ve \"Arka planda çalış\" seçeneklerini açman gerekir.</string>
+    <string name="autostart_gate_button">Ayarları aç</string>
+    <string name="autostart_gate_skip">Sonra</string>
 </resources>
