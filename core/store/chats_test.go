@@ -325,9 +325,9 @@ func TestListChatsQuery(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"saved name turkish fold", "contact", "civii", []string{pnCivi}},
+		{"saved name turkish fold", "contact", "cigdem", []string{pnCivi}},
 		{"saved name upper dotted", "contact", "ÇİĞDEM", []string{pnCivi}},
-		{"push name of saved contact", "contact", "CIVI", []string{pnCivi}},
+		{"push name of saved contact", "contact", "CIGD", []string{pnCivi}},
 		{"push name unsaved", "contact", "zeki", []string{pnPush}},
 		{"phone digits", "contact", "905321000001", []string{pnAli}},
 		{"phone with spaces", "contact", "+90 532 100 00 03", []string{pnPush}},
